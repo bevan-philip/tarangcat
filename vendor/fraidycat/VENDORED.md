@@ -19,8 +19,8 @@ The upstream `master` branch contains an incomplete Fraidycat 2 rewrite. Use the
 |---|---|---|
 | `LICENSE.md` | `LICENSE.md` | None. |
 | `css/fraidy.scss` | `src/css/fraidy.scss` | None. |
-| `fonts/*.woff2` | `src/fonts/*` | None; eight files. |
-| `images/*` | `src/images/*` | None; 25 files. |
+| `fonts/*.woff2` | `src/fonts/*` | None; the four Inria Sans files. The stylesheet never loads upstream's four Signika files, so they are left out. |
+| `images/*` | `src/images/*` | None; the ten files the app or `index.html` uses. Upstream's other 15 are left out. |
 
 The layout, age thresholds, importance labels and controls in `src/app/`, `src/components/` and `src/reader/` are adapted from this release. The reader fonts are separately vendored under `vendor/reader-fonts/`.
 
@@ -29,7 +29,7 @@ App-specific style changes belong in `src/styles/overrides.scss`, which compiles
 ## Update the vendored files
 
 1. Fetch the pinned upstream commit into a separate checkout. Resolve Git LFS assets before copying images.
-2. Compare the upstream paths listed above with the current vendored files.
+2. Compare the upstream paths listed above with the current vendored files. Copy an upstream font or image only when the app starts using it.
 3. Keep the upstream licence and verify fonts and images are binary files, not LFS pointer text.
 4. Run `pnpm test`, `pnpm typecheck`, `pnpm build` and `pnpm test:browser`.
 5. Update the pinned commit and modification table when the upstream version changes.

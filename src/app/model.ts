@@ -30,6 +30,11 @@ const Reader = S.Struct({ id: S.String, back: S.NullOr(Route), state: ReaderStat
 const Save = S.Literals(['idle', 'saving', 'detached'])
 // Add starts Ready with a prefilled draft. Edit loads its draft first.
 const Form = S.TaggedUnion({ Loading: {}, Failed: { error: S.String }, Ready: { draft: Draft } })
+// Only an existing feed can be edited or deleted. Delete keeps the draft for its confirmation.
+export const FeedWrite = S.TaggedUnion({
+  Add: { draft: Draft }, Edit: { id: S.String, draft: Draft }, Delete: { id: S.String, draft: Draft }
+})
+export type FeedWrite = typeof FeedWrite.Type
 const Names = S.Array(S.String)
 // The feed form offers the categories in use. Bulk edit offers every category.
 const Categories = S.TaggedUnion({

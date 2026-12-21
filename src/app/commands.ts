@@ -6,7 +6,7 @@ import * as Command from 'effect/ui/Command'
 import { HOME_CATEGORY, Tarang } from '../data/tarang'
 import { Follow } from '../data/types'
 import { visibleCategories } from './categories'
-import { Bulk, Draft, Flags, Msg } from './model'
+import { Bulk, FeedWrite, Flags, Msg } from './model'
 import { feedRoute, Route } from './routes'
 
 // Only reads switch on navigation. All writes belong to the root component,
@@ -80,23 +80,27 @@ export class LoadCategories extends Command.Service<LoadCategories>()('LoadCateg
 }
 
 export class SaveFeed extends Command.Service<SaveFeed>()('SaveFeed', {
-  args: { id: S.String, draft: Draft, remove: S.Boolean }, success: Msg
+  args: { write: FeedWrite }, success: Msg
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
-    return ({ id, draft, remove }) => Effect.gen(function*() {
-      if (remove) {
-        if (!window.confirm(`Delete ${draft.title || draft.url}?\n(${draft.url})`)) return Msg.SaveCancelled()
-        yield* api.removeFollow(id)
-        return Msg.FeedSaved({ route: Route.Home() })
+    return ({ write }) => Effect.gen(function*() {
+      switch (write._tag) {
+        case 'Delete': {
+          const { id, draft } = write
+          if (!window.confirm(`Delete ${draft.title || draft.url}?\n(${draft.url})`)) return Msg.SaveCancelled()
+          yield* api.removeFollow(id)
+          return Msg.FeedSaved({ route: Route.Home() })
+        }
+        case 'Edit':
+          yield* api.editFollow(write.id, write.draft)
+          return Msg.FeedSaved({ route: feedRoute(write.draft) })
+        case 'Add': {
+          // Discovery may change both the website and the title. Use the saved feed.
+          const created = yield* api.addFollow(write.draft)
+          return Msg.FeedSaved({ route: feedRoute(yield* api.fetchFollow(created)) })
+        }
       }
-      if (id) {
-        yield* api.editFollow(id, draft)
-        return Msg.FeedSaved({ route: feedRoute(draft) })
-      }
-      // Discovery may change both the website and the title. Use the saved feed.
-      const created = yield* api.addFollow(draft)
-      return Msg.FeedSaved({ route: feedRoute(yield* api.fetchFollow(created)) })
     }).pipe(Effect.catch(error => Effect.succeed(Msg.SaveFailed({ message: error.message }))))
   }))
 }

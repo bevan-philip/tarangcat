@@ -6,7 +6,7 @@ import type { Post } from '../data/types'
 import { Alert, SaveSettings } from './browser'
 import { visibleCategories } from './categories'
 import { ApplyBulk, bulkChange, LoadCategories, LoadEdit, LoadReader, Refresh, SaveFeed, WriteArticle } from './commands'
-import type { Draft, Flags, Model, Msg } from './model'
+import type { Draft, FeedWrite, Flags, Model, Msg } from './model'
 import { isList, Route } from './routes'
 
 type Step = Component.Step<Model, Msg, never>
@@ -173,10 +173,12 @@ export function update($: Step, msg: Msg) {
     case 'SubmitFeed':
     case 'DeleteFeed': {
       if (m.save !== 'idle' || m.form?._tag !== 'Ready') return $
-      const id = m.route._tag === 'Edit' ? m.route.params.id : ''
-      return $.evolve({ save: 'saving' }).run(
-        Command.interrupt(Refresh), SaveFeed.make({ id, draft: m.form.draft, remove: msg._tag === 'DeleteFeed' })
-      )
+      const { draft } = m.form
+      const write: FeedWrite | null = m.route._tag === 'Edit'
+        ? { _tag: msg._tag === 'DeleteFeed' ? 'Delete' : 'Edit', id: m.route.params.id, draft }
+        : msg._tag === 'SubmitFeed' ? { _tag: 'Add', draft } : null
+      if (!write) return $
+      return $.evolve({ save: 'saving' }).run(Command.interrupt(Refresh), SaveFeed.make({ write }))
     }
     case 'SaveFailed':
     case 'SaveCancelled':

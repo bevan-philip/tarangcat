@@ -49,7 +49,10 @@ function view(h: Html.H<Msg>, m: Model) {
 }
 
 export const App = Html.component({
-  name: 'Tarangcat', props: S.Struct({ route: Route, settings: Settings }), model: Model, message: Msg
+  name: 'Tarangcat', props: S.Struct({ route: Route, settings: Settings }), model: Model, message: Msg,
+  // Tarang owns the data and the model tracks requests a reload abandons, so
+  // a history entry starts from init rather than a saved copy of the model.
+  restore: false
 }).make({
   init: $ => {
     const model = initialModel($.props.route, $.props.settings)

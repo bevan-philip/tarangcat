@@ -22,7 +22,9 @@ such as the reader, a feed form or the bulk panel, lives in the model's `page`,
 which each route change replaces. Only display preferences persist
 in the browser, under the existing `tarangcat.settings` key. `src/app/settings.ts`
 types them; a stored value that no longer decodes is dropped without losing the
-others. Storage failure leaves the settings usable for the session.
+others. Storage failure leaves the settings usable for the session. The
+model is not saved into browser history: a reload starts from Tarang, not
+from a copy that may hold requests the reload abandoned.
 
 ## Navigation and refresh
 

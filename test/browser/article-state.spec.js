@@ -206,3 +206,22 @@ test('a refresh retry stays visible until it settles', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Article 99', exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test('a reload does not bring back writes that were pending when the page was left', async ({ page }) => {
+  const api = await mockApi(page)
+  api.holdWrite = new Promise(() => {})
+  await page.goto('/')
+  const star = page.getByRole('button', { name: 'Star Article 1' })
+  await star.click()
+  await expect(star).toBeDisabled()
+  await page.getByRole('link', { name: 'Starred articles' }).click()
+  await expect(page.getByRole('heading', { name: 'Starred articles' })).toBeVisible()
+  await page.goBack()
+  // History keeps no copy of the feeds, or of the write the reload abandons.
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('Field notes')
+  api.holdWrite = null
+  await page.reload()
+  await expect(star).toBeEnabled()
+  await star.click()
+  await expect(page.getByRole('button', { name: 'Unstar Article 1' })).toBeVisible()
+})

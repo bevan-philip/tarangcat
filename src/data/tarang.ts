@@ -91,6 +91,9 @@ function toFollow(feed: typeof WireFeed.Type) {
   } satisfies Follow
 }
 
+/** A bulk change sets one field: the category, or the importance. */
+export type FollowChange = { readonly category: string } | { readonly importance: Importance }
+
 export interface FollowDraft {
   /** Website URL when editing; subscription/input URL when adding. */
   url?: string
@@ -224,10 +227,10 @@ export function makeTarang(request: typeof fetch) {
   const removeFollow = (id: string) => write(`/tarang/v1/feed/${encodeURIComponent(id)}`, { method: 'DELETE' })
 
   // Resolve the category once, then PATCH only the requested field on each feed.
-  const prepareFollowUpdate = Effect.fn(function* (change: { category?: string, importance?: Importance }) {
-    const body = change.category !== undefined
+  const prepareFollowUpdate = Effect.fn(function* (change: FollowChange) {
+    const body = 'category' in change
       ? { category_id: yield* categoryIdForName(change.category) }
-      : { refresh_interval: intervalForImportance(change.importance ?? 0) }
+      : { refresh_interval: intervalForImportance(change.importance) }
     return (id: string) => write(`/tarang/v1/feed/${encodeURIComponent(id)}`, jsonBody('PATCH', body))
   })
 

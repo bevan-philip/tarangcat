@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as S from 'effect/Schema'
 import * as Command from 'effect/ui/Command'
-import { HOME_CATEGORY, Tarang } from '../data/tarang'
+import { type FollowChange, HOME_CATEGORY, Tarang } from '../data/tarang'
 import { Follow } from '../data/types'
 import { visibleCategories } from './categories'
 import { ArticleWrite, Bulk, FeedWrite, Msg } from './model'
@@ -107,7 +107,7 @@ export class SaveFeed extends Command.Service<SaveFeed>()('SaveFeed', {
   }))
 }
 
-export function bulkChange(bulk: typeof Bulk.Type) {
+export function bulkChange(bulk: typeof Bulk.Type): FollowChange {
   return bulk.operation === 'category'
     ? { category: bulk.destination.trim() || HOME_CATEGORY }
     : { importance: bulk.importance }

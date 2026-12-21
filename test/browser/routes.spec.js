@@ -14,6 +14,21 @@ test('the server serves only app routes and real files, not missing assets or AP
   expect((await request.get('/images/gear.svg')).headers()['content-type']).toContain('image/svg+xml')
 })
 
+test('hashed assets are cached for good and other files revalidate', async ({ request }) => {
+  const shell = await request.get('/tag/News')
+  expect(shell.headers()['cache-control']).toBe('no-cache')
+  const etag = shell.headers()['etag']
+  expect(etag).toMatch(/^W\/".+"$/)
+  expect((await request.get('/', { headers: { 'If-None-Match': etag } })).status()).toBe(304)
+  expect((await request.get('/', { headers: { 'If-None-Match': 'W/"other"' } })).status()).toBe(200)
+
+  const script = (await shell.text()).match(/src="(\/assets\/[^"]+)"/)[1]
+  expect((await request.get(script)).headers()['cache-control']).toBe('public, max-age=31536000, immutable')
+  const image = await request.get('/images/catspace.webp')
+  expect(image.headers()['cache-control']).toBe('no-cache')
+  expect((await request.get('/images/catspace.webp', { headers: { 'If-None-Match': image.headers()['etag'] } })).status()).toBe(304)
+})
+
 test('category URLs round-trip through browser history, reload and add prefill', async ({ page }) => {
   const name = 'R&D / 🌱 + 50%?#'
   const path = `/tag/${encodeURIComponent(name)}`

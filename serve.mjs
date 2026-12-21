@@ -104,10 +104,22 @@ createServer(async (req, res) => {
     const info = await stat(filePath)
     if (!info.isFile()) throw new Error('not a file')
     const extension = extname(filePath)
-    const headers = { 'Content-Type': MIME[extension] ?? 'application/octet-stream' }
+    const headers = {
+      'Content-Type': MIME[extension] ?? 'application/octet-stream',
+      // Build output under /assets/ is content-hashed. Everything else keeps
+      // its name across builds, so revalidate it.
+      'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      // Weak: the bytes differ between encodings of the same revision.
+      'ETag': `W/"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}"`
+    }
+    if (COMPRESSIBLE.has(extension)) headers['Vary'] = 'Accept-Encoding'
+    const validators = (req.headers['if-none-match'] ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, ''))
+    if (validators.includes('*') || validators.includes(headers['ETag'].slice(2))) {
+      res.writeHead(304, headers).end()
+      return
+    }
     let body = await readFile(filePath)
     if (COMPRESSIBLE.has(extension)) {
-      headers['Vary'] = 'Accept-Encoding'
       const encoder = negotiate(req.headers['accept-encoding'])
       if (encoder) {
         body = await compressFile(filePath, info, body, encoder)

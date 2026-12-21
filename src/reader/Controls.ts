@@ -1,9 +1,12 @@
 import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
+import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import * as Queue from 'effect/Queue'
 import * as Stream from 'effect/Stream'
 import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { Msg, type Model } from '../app/model'
+import type { StarredResult, SummaryResult } from '../app/queries'
 import { Route } from '../app/routes'
 import { ArticleId, type Post } from '../data/types'
 import { articleLabel, safeUrl } from './sanitization'
@@ -93,24 +96,26 @@ export function openOriginal(h: Html.H<Msg>, post: Post) {
   return href && sourceLink(h, post).attrs({ href, target: '_blank' }).children('Open original ↗')
 }
 
-export function refreshAlert(h: Html.H<Msg>, m: Model) {
-  const retrying = m.refreshState === 'retrying'
-  return m.refreshState !== 'ok' && h.p.attr('role', 'alert').children(
+// A failed read keeps showing the last list, if any, until a retry succeeds.
+export function refreshAlert(h: Html.H<Msg>, result: SummaryResult | StarredResult) {
+  const retrying = result.waiting
+  return result._tag === 'Failure' && h.p.attr('role', 'alert').children(
     'Articles could not be refreshed. Check the connection to Tarang and try again. ',
     h.button.attr('type', 'button').disabled(retrying).on('click', Msg.Refresh())
       .children(retrying ? 'Trying again…' : 'Try again')
   )
 }
 
-export function starred(h: Html.H<Msg>, m: Model) {
+export function starred(h: Html.H<Msg>, m: Model, result: StarredResult) {
+  const posts = Option.getOrNull(AsyncResult.value(result))
   return h.div.id('starred').key('starred').onMount(articleEvents()).children(
     h.h2('Starred articles'),
-    refreshAlert(h, m),
-    m.starred === null
-      ? m.refreshState === 'ok' && h.p.attr('role', 'status').children('Loading starred articles…')
-      : m.starred.length === 0
+    refreshAlert(h, result),
+    posts === null
+      ? result._tag === 'Initial' && h.p.attr('role', 'status').children('Loading starred articles…')
+      : posts.length === 0
       ? h.p('Star an article to keep it here.')
-      : h.ol.class('starred-list').children(m.starred.map(post => h.li.key(post.id).children(
+      : h.ol.class('starred-list').children(posts.map(post => h.li.key(post.id).children(
         starButton(h, m, post),
         h.div(
           articleLink(h, m, post),

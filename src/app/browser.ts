@@ -1,11 +1,9 @@
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
-import * as Stream from 'effect/Stream'
 import * as Command from 'effect/ui/Command'
 import * as Component from 'effect/ui/Component'
 import * as Router from 'effect/ui/Router'
-import * as Subscription from 'effect/ui/Subscription'
 import * as HtmlSubscription from 'effect/ui/html/HtmlSubscription'
 import { editorOf, type Model, Msg } from './model'
 import { Route } from './routes'
@@ -36,13 +34,9 @@ export function subscriptions({ model }: { model: Model }) {
   const listing = model.page._tag === 'List' || model.page._tag === 'Starred'
   return [
     Router.subscription(Route, model.route, route => Msg.RouteChanged({ route })),
+    // The lists' queries refetch on their interval and when the tab shows again.
+    // A window can regain focus with its tab already showing.
     listing && HtmlSubscription.onWindow('focus', Msg.Refresh()),
-    // onVisibility also emits on mount, which would abort and duplicate the initial GET.
-    listing && Subscription.make('visibility', Stream.fromEventListener(document, 'visibilitychange').pipe(
-      Stream.filter(() => document.visibilityState === 'visible'), Stream.as(Msg.Refresh())
-    )),
-    // The route already issues the initial request. Stream.tick emits immediately.
-    listing && Subscription.make('refresh', Stream.tick('1 minute').pipe(Stream.drop(1), Stream.as(Msg.Refresh()))),
     editorOf(model.page)?.emojiOpen && HtmlSubscription.onDocument('click', ({ defaultPrevented }) =>
       defaultPrevented ? undefined : Msg.ToggleEmoji())
   ]

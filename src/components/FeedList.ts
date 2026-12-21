@@ -5,6 +5,7 @@ import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { Importances, visibleCategories } from '../app/categories'
 import { type ListPage, Msg, type Model } from '../app/model'
+import type { Feeds, SummaryResult } from '../app/queries'
 import { categoryOf, categoryRoute, isList, Route } from '../app/routes'
 import type { Settings, SettingsChange } from '../app/settings'
 import { images, svg } from '../assets'
@@ -39,30 +40,31 @@ function inCategory(feed: Follow, tag: string) {
 }
 
 // Keep the active frequency pinned even when a bulk edit moves its last feed away.
-function frequencyFor(m: Model): Importance {
+function frequencyFor(m: Model, all: Feeds): Importance {
   if (isList(m.route) && m.route.search.importance !== undefined) return m.route.search.importance
   const category = categoryOf(m.route)
   const bulk = m.page._tag === 'List' ? m.page.bulk : null
   if (bulk?.category === category) return bulk.frequency
   const used = new Set<Importance>()
-  for (const feed of Object.values(m.all)) if (inCategory(feed, category)) used.add(feed.importance)
+  for (const feed of Object.values(all)) if (inCategory(feed, category)) used.add(feed.importance)
   return Importance.literals.find(importance => used.has(importance)) ?? 0
 }
 
-export function addLink(m: Model): string {
+export function addLink(m: Model, all: Feeds): string {
   return isList(m.route)
-    ? Route.Add.href({ search: { tag: categoryOf(m.route), importance: frequencyFor(m) } })
+    ? Route.Add.href({ search: { tag: categoryOf(m.route), importance: frequencyFor(m, all) } })
     : Route.Add.href()
 }
 
 type FeedRow = Follow & { readonly time: number }
+type Summary = { readonly all: Feeds, readonly now: number }
 
-function listData(m: Model, frequency: Importance) {
+function listData(m: Model, all: Feeds, frequency: Importance) {
   const category = categoryOf(m.route)
   const feeds: FeedRow[] = []
   const frequencies = new Set<Importance>([0])
   const latest = new Map<string, number>()
-  for (const feed of Object.values(m.all)) {
+  for (const feed of Object.values(all)) {
     if (feed.importance === 0) {
       const tag = feed.category || HOME_CATEGORY
       let time = latest.get(tag) ?? 0
@@ -136,11 +138,11 @@ const tabScroll = Mount.make('TabScroll', {}, (tabs: HTMLDivElement) =>
     }
   }), close => Effect.sync(close)).pipe(Effect.as(Component.noop)))
 
-function tabs(h: Html.H<Msg>, m: Model, latest: Map<string, number>) {
+function tabs(h: Html.H<Msg>, m: Model, { all, now }: Summary, latest: Map<string, number>) {
   const category = categoryOf(m.route)
   return h.div.id('tags').onMount(tabScroll()).children(
-    h.ul.children(visibleCategories(m.all).map(tag =>
-      h.li.key(tag).class(ageClass(minutesAgo(latest.get(tag) ?? 0, m.now)), /[\p{L}\p{N}]/u.test(tag) && 'text-category').children(
+    h.ul.children(visibleCategories(all).map(tag =>
+      h.li.key(tag).class(ageClass(minutesAgo(latest.get(tag) ?? 0, now)), /[\p{L}\p{N}]/u.test(tag) && 'text-category').children(
         h.a.attr('href', Route.print(categoryRoute(tag))).class(tag === category && 'active').children(tag)
       )
     )),
@@ -217,8 +219,8 @@ function collapse(h: Html.H<Msg>, id: FeedId, expanded: boolean) {
     )
 }
 
-function postRow(h: Html.H<Msg>, m: Model, post: Post, time: number) {
-  const age = minutesAgo(time, m.now)
+function postRow(h: Html.H<Msg>, m: Model, post: Post, time: number, now: number) {
+  const age = minutesAgo(time, now)
   return h.li.key(post.id).class(ageClass(age)).children(
     post.url.startsWith('id:') ? h.span.class('txt').children(articleLabel(post)) : articleLink(h, m, post),
     h.span.class('ago').children(time ? ageLabel(age) : ''),
@@ -227,9 +229,9 @@ function postRow(h: Html.H<Msg>, m: Model, post: Post, time: number) {
   )
 }
 
-function feedRow(h: Html.H<Msg>, m: Model, list: ListPage, bulk: ListPage['bulk'], feed: FeedRow) {
+function feedRow(h: Html.H<Msg>, m: Model, list: ListPage, bulk: ListPage['bulk'], feed: FeedRow, now: number) {
   const { posts, time } = feed
-  const age = minutesAgo(time, m.now)
+  const age = minutesAgo(time, now)
   const expanded = list.expanded[feed.id] ?? (m.settings['mode-expand'] === 'all')
   const link = { href: feed.url, rel: 'external' }
   const id = `follow-${feed.id}`
@@ -244,37 +246,39 @@ function feedRow(h: Html.H<Msg>, m: Model, list: ListPage, bulk: ListPage['bulk'
     ),
     h.div.class('extra', expanded ? 'all' : 'trunc').children(
       posts.length > 0 && h.div.class('post').children(
-        h.ol.class('title').children(posts.map(post => postRow(h, m, post, post.publishedAt.getTime()))),
+        h.ol.class('title').children(posts.map(post => postRow(h, m, post, post.publishedAt.getTime(), now))),
         collapse(h, feed.id, expanded)
       )
     )
   )
 }
 
-function intro(h: Html.H<Msg>, m: Model) {
+function intro(h: Html.H<Msg>, m: Model, all: Feeds) {
   return h.div.class('intro').children(
     h.h3('Ready?'),
     h.p("Let's get Fraidycat going, yeah?"),
-    h.p('Click the ', h.a.class('pink').attrs({ href: addLink(m), title: 'Add a Follow' }).children(
+    h.p('Click the ', h.a.class('pink').attrs({ href: addLink(m, all), title: 'Add a Follow' }).children(
       h.img.attrs({ src: svg.add, width: '16' })
     ), ' button to add someone!'),
     h.p(h.em('Hey! Follows added to this ', h.strong('Real-time'), ' page will highlight the tab when there are new posts!'))
   )
 }
 
-export function feedList(h: Html.H<Msg>, m: Model, list: ListPage) {
-  const frequency = frequencyFor(m)
-  const { feeds, frequencies, latest } = listData(m, frequency)
+// The last summary read, or none yet: a failed first read still shows the page and its alert.
+export function feedList(h: Html.H<Msg>, m: Model, list: ListPage, result: SummaryResult, summary: Summary) {
+  const { all, now } = summary
+  const frequency = frequencyFor(m, all)
+  const { feeds, frequencies, latest } = listData(m, all, frequency)
   const bulk = list.bulk?.category === categoryOf(m.route) && list.bulk.frequency === frequency ? list.bulk : null
   return h.div.id('follows').key('follows').onMount(articleEvents()).children(
-    tabs(h, m, latest),
+    tabs(h, m, summary, latest),
     h.div.class('follow-toolbar').children(
       sortMenu(h, m, list),
       importanceTabs(h, categoryOf(m.route), frequency, frequencies),
       bulkFeeds(h, m, bulk, frequency, feeds)
     ),
-    refreshAlert(h, m),
-    feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => feedRow(h, m, list, bulk, feed)))
-      : bulk ? h.p('No feeds at this frequency.') : m.refreshState === 'ok' && intro(h, m)
+    refreshAlert(h, result),
+    feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => feedRow(h, m, list, bulk, feed, now)))
+      : bulk ? h.p('No feeds at this frequency.') : result._tag === 'Success' && intro(h, m, all)
   )
 }

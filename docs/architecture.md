@@ -17,7 +17,10 @@ network errors and HTTP failures are typed failures, not successful updates.
 
 `src/app/model.ts` defines the in-memory model and messages. The HTML views in
 `src/components/` and `src/reader/` send messages to `src/app/update.ts`, which
-returns the next state and any commands to run. State that belongs to one page,
+returns the next state and any commands to run. The feed summary and the
+starred list are Effect UI queries (`src/app/queries.ts`), not model fields:
+the query cache fetches, caches and refetches them, and the views read its
+results. State that belongs to one page,
 such as the reader, a feed form or the bulk panel, lives in the model's `page`,
 which each route change replaces. Only display preferences persist
 in the browser, under the existing `tarangcat.settings` key. `src/app/settings.ts`
@@ -33,9 +36,10 @@ router. Internal links, Back and Forward update the model without replacing the
 document. Direct visits and reloads use the same paths, such as `/view/42`,
 `/tag/News?importance=1` and `/add?url=…`; `serve.mjs` serves the application
 shell for these routes. Keep its route list in sync when adding pages.
-Feed and starred lists refresh on entry, every minute, on focus and when the
-page becomes visible. These subscriptions stop outside list routes. Tarang's
-scheduler fetches the actual feeds independently of the browser.
+Feed and starred lists are watched only on their pages. They refetch on entry,
+every minute while shown, when the tab becomes visible and on window focus.
+A failed read keeps the last list on screen with an alert. Tarang's scheduler
+fetches the actual feeds independently of the browser.
 
 A feed has one category. Blank categories are saved as the explicit 🏠 category;
 older unassigned feeds still appear there without being rewritten. Importance
@@ -55,10 +59,12 @@ the reader releases the open article. OPML and activity sparklines remain deferr
 - `src/app/commands.ts` uses switch commands for reads. Navigation interrupts
   obsolete reads, including pending response bodies, not submitted writes.
 - Read and star PATCHes queue per article ID. Different articles can update
-  independently. The returned flags update all visible copies. If a PATCH
-  finishes during a reader load, that reader retains the confirmation until
-  the GET settles, rather than keeping a history of results.
-- A write interrupts stale refreshes. After outstanding writes finish, the
-  current list refetches from Tarang. Bulk updates resolve the destination
-  once, process selected feeds sequentially and leave only failures selected.
+  independently. Each patches both lists optimistically from issue; the
+  cache fetches neither while a patch is pending, and a failure drops it.
+  The returned flags update the open reader. If a PATCH finishes during a
+  reader load, that reader retains the confirmation until the GET settles,
+  rather than keeping a history of results.
+- Writes invalidate the lists they change, which refetch from Tarang once no
+  patch is pending on them. Bulk updates resolve the destination once,
+  process selected feeds sequentially and leave only failures selected.
   Closing the panel or changing route does not cancel the batch.

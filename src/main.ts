@@ -1,11 +1,13 @@
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
+import * as Query from 'effect/ui/Query'
 import * as Router from 'effect/ui/Router'
 import * as BrowserRouter from 'effect/ui/html/BrowserRouter'
 import * as BrowserHost from 'effect/ui/html/BrowserHost'
 import { App } from './app/App'
 import { loadSettings } from './app/browser'
 import { commands } from './app/commands'
+import { Starred, Summary } from './app/queries'
 import { Route } from './app/routes'
 import { TarangLive } from './data/tarang'
 import './styles/app.scss'
@@ -15,6 +17,7 @@ const root = BrowserHost.mount(App, props, document.getElementById('fraidy')!, {
 Effect.runFork(root.pipe(
   Layer.provide(BrowserRouter.layer({ routes: Route })),
   Layer.provide(commands),
+  Layer.provide(Layer.mergeAll(Summary.layer, Starred.layer, Query.layer())),
   Layer.provide(TarangLive),
   Layer.launch
 ))

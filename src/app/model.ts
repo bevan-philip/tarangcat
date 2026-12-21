@@ -1,6 +1,6 @@
 import * as S from 'effect/Schema'
 import * as UiSchema from 'effect/ui/UiSchema'
-import { ArticleId, FeedId, Follow, Importance, Post, StarredPost } from '../data/types'
+import { ArticleId, FeedId, Importance, Post } from '../data/types'
 import { Route } from './routes'
 import { Settings, SettingsChange } from './settings'
 
@@ -37,8 +37,8 @@ const ReaderState = S.TaggedUnion({
 const Reader = S.Struct({ id: ArticleId, back: S.NullOr(Route), state: ReaderState })
 export type Reader = typeof Reader.Type
 // A save outlives the form that started it. Once that form's route is left,
-// the save is detached: it still blocks other saves and refreshes, but its
-// result no longer navigates.
+// the save is detached: it still blocks other saves, but its result no longer
+// navigates.
 const Save = S.Literals(['idle', 'saving', 'detached'])
 // A feed form with its draft. It offers the categories in use.
 const Editor = S.Struct({ draft: Draft, categories: Categories, emojiOpen: S.Boolean })
@@ -48,13 +48,8 @@ export const FeedWrite = S.TaggedUnion({
   Add: { draft: Draft }, Edit: { id: FeedId, draft: Draft }, Delete: { id: FeedId, draft: Draft }
 })
 export type FeedWrite = typeof FeedWrite.Type
-// A retry may wait for outstanding writes before it runs, so it stays visible
-// until a refresh settles.
-const RefreshState = S.Literals(['ok', 'failed', 'retrying'])
-const Feeds = S.Record(FeedId, Follow)
-const Starred = S.Array(StarredPost)
-// The state of the current route's page, reset on every route change. Home and
-// Tag share List. Add starts with a prefilled draft. Edit loads its draft first.
+// The state of the current route's page, reset on every route change. Fetched
+// lists live in the queries (queries.ts), not here. Home and Tag share List. Add starts with a prefilled draft. Edit loads its draft first.
 const Page = S.TaggedUnion({
   List: { sortOpen: S.Boolean, expanded: Selection, bulk: S.NullOr(Bulk) },
   Starred: {},
@@ -67,8 +62,7 @@ export type Page = typeof Page.Type
 export type ListPage = Extract<Page, { _tag: 'List' }>
 export type FormPage = Extract<Page, { _tag: 'Add' | 'Edit' }>
 export const Model = S.Struct({
-  route: Route, page: Page, settings: Settings, now: S.Number,
-  all: Feeds, summaryLoaded: S.Boolean, starred: S.NullOr(Starred), refreshState: RefreshState,
+  route: Route, page: Page, settings: Settings,
   articlePending: S.Record(ArticleId, S.Number),
   // The failed write, by article ID. Try again repeats it.
   articleErrors: S.Record(ArticleId, ArticleWrite),
@@ -87,7 +81,7 @@ export function editorOf(page: Page): Editor | null {
 
 export const Msg = UiSchema.TaggedEnum({
   Navigate: { route: Route }, RouteChanged: { route: Route },
-  Refresh: {}, SummaryLoaded: { all: Feeds, now: S.Number }, StarredLoaded: { posts: Starred }, RefreshFailed: {},
+  Refresh: {},
   // The sort menu toggles its choices. The reader's selects always set them.
   Setting: { change: SettingsChange }, ReaderSetting: { change: SettingsChange }, ToggleSort: {}, ToggleFeed: { id: FeedId },
   RetryReader: {},
@@ -108,6 +102,6 @@ export const Msg = UiSchema.TaggedEnum({
     operation: S.optionalKey(Operation), importance: S.optionalKey(Importance)
   },
   ApplyBulk: {}, BulkCancelled: {},
-  BulkFinished: { write: BulkWrite, succeeded: S.Array(FeedId), failed: S.Array(FeedId), message: S.String }
+  BulkFinished: { failed: S.Array(FeedId), message: S.String }
 })
 export type Msg = typeof Msg.Type

@@ -1,5 +1,5 @@
-import * as S from 'effect/Schema'
-import * as Html from 'effect/ui/html/Html'
+import * as Option from 'effect/Option'
+import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import { images, svg, webp } from '../assets'
 import { feedForm } from '../components/FeedForm'
 import { addLink, feedList } from '../components/FeedList'
@@ -7,26 +7,32 @@ import { settings } from '../components/Settings'
 import { starred } from '../reader/Controls'
 import { reader } from '../reader/Reader'
 import { subscriptions } from './browser'
-import { Model, Msg, type Page } from './model'
+import { AppDef, type H } from './definition'
+import type { Model, Page } from './model'
 import { Route } from './routes'
-import { Settings } from './settings'
 import { initialModel, loadPage, update } from './update'
 
-function body(h: Html.H<Msg>, m: Model, page: Exclude<Page, { _tag: 'View' }>) {
+const empty = { all: {}, now: 0 }
+
+function body(h: H, m: Model, page: Exclude<Page, { _tag: 'View' }>) {
   switch (page._tag) {
-    case 'Starred': return starred(h, m)
+    case 'Starred': return starred(h, m, h.queries.starred)
     case 'Settings': return settings(h, m)
     case 'Add':
     case 'Edit': return feedForm(h, m, page)
-    case 'List': return feedList(h, m, page)
+    case 'List': {
+      const result = h.queries.summary
+      return feedList(h, m, page, result, Option.getOrElse(AsyncResult.value(result), () => empty))
+    }
   }
 }
 
-function view(h: Html.H<Msg>, m: Model) {
+const view = AppDef.view((h, m) => {
   const theme = `theme--${m.settings['mode-theme'] ?? 'auto'}`
   const { page } = m
   if (page._tag === 'View') return h.div.class(theme, 'reader-mode').children(reader(h, m, page.reader))
-  if (page._tag === 'List' && !m.summaryLoaded && m.refreshState !== 'failed') {
+  const summary = h.queries.summary
+  if (page._tag === 'List' && AsyncResult.isInitial(summary)) {
     return h.div.id('scanner').children(
       h.div.id('logo').children(h.img.attr('src', images.fc)),
       h.div.id('loading').children(h.img.attrs({ src: webp.catspace, alt: '...' }), h.p('LOADING'))
@@ -35,7 +41,7 @@ function view(h: Html.H<Msg>, m: Model) {
   return h.div.class(theme).children(h.article(
     h.header(
       h.div.id('menu').children(h.ul(
-        h.li(h.a.class('pink').attrs({ href: addLink(m), title: 'Add a Follow', accesskey: 'n' })
+        h.li(h.a.class('pink').attrs({ href: addLink(m, Option.getOrElse(AsyncResult.value(summary), () => empty).all), title: 'Add a Follow', accesskey: 'n' })
           .children(h.img.attrs({ src: svg.add, width: '16' }))),
         h.li(h.a.attrs({ href: Route.Starred.href(), title: 'Starred articles', 'aria-label': 'Starred articles',
           'aria-current': m.route._tag === 'Starred' ? 'page' : undefined }).children('☆')),
@@ -46,14 +52,9 @@ function view(h: Html.H<Msg>, m: Model) {
     h.section(body(h, m, page)),
     h.footer(h.p('\u00a0'))
   ))
-}
+})
 
-export const App = Html.component({
-  name: 'Tarangcat', props: S.Struct({ route: Route, settings: Settings }), model: Model, message: Msg,
-  // Tarang owns the data and the model tracks requests a reload abandons, so
-  // a history entry starts from init rather than a saved copy of the model.
-  restore: false
-}).make({
+export const App = AppDef.make({
   init: $ => {
     const model = initialModel($.props.route, $.props.settings)
     return $.set(model).run(...loadPage(model))

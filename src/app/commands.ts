@@ -1,38 +1,46 @@
-import * as Clock from 'effect/Clock'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
+import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import * as Command from 'effect/ui/Command'
+import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import { Tarang } from '../data/tarang'
-import { ArticleId, FeedId, Follow } from '../data/types'
+import { ArticleId, FeedId } from '../data/types'
 import { visibleCategories } from './categories'
 import { ArticleWrite, BulkWrite, FeedWrite, Msg } from './model'
+import { patchPosts, Starred, Summary } from './queries'
 import { feedRoute, Route } from './routes'
 
-// Only reads switch on navigation. All writes belong to the root component,
-// so leaving the page that issued one does not interrupt it.
-export class Refresh extends Command.Service<Refresh>()('Refresh', {
-  args: { starred: S.Boolean }, mode: 'switch', success: Msg
+// The summary as last read, even if stale, or a fresh read when there is none.
+// A Command body may need only framework services, so the layer captures the query.
+const lastSummary = Effect.gen(function*() {
+  const summary = yield* Summary
+  return Summary.peek({}).pipe(
+    Effect.flatMap(result => Option.match(AsyncResult.value(result), { onSome: Effect.succeed, onNone: () => Summary.get({}) })),
+    Effect.provideService(Summary, summary)
+  )
+})
+
+/** Rereads both lists now, as on focus or Try again. */
+export class ReloadLists extends Command.Service<ReloadLists>()('ReloadLists', {
+  invalidates: () => [Summary, Starred]
 }) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const api = yield* Tarang
-    return ({ starred }) => Effect.gen(function*() {
-      if (starred) return Msg.StarredLoaded({ posts: yield* api.fetchStarred() })
-      const all = yield* api.fetchSummary()
-      return Msg.SummaryLoaded({ all, now: yield* Clock.currentTimeMillis })
-    }).pipe(Effect.catch(() => Effect.succeed(Msg.RefreshFailed())))
-  }))
+  static readonly layer = this.toLayer(() => Effect.void)
 }
 
+// Only reads switch on navigation. All writes belong to the root component,
+// so leaving the page that issued one does not interrupt it. Writes invalidate
+// the lists they change, which refetch once nothing is pending on them.
 export class LoadReader extends Command.Service<LoadReader>()('LoadReader', {
-  args: { id: ArticleId, all: S.Record(FeedId, Follow) }, mode: 'switch', success: Msg
+  args: { id: ArticleId }, mode: 'switch', success: Msg
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
-    return ({ id, all }) => Effect.gen(function*() {
+    return ({ id }) => Effect.gen(function*() {
       const { post, feedId } = yield* api.fetchArticle(id)
+      const cached = Option.getOrUndefined(AsyncResult.value(yield* Summary.peek({})))?.all[feedId]
       // A missing feed label must not make the article unreadable.
-      const feed = all[feedId] ?? (yield* api.fetchFollow(feedId).pipe(Effect.orElseSucceed(() => null)))
+      const feed = cached ?? (yield* api.fetchFollow(feedId).pipe(Effect.orElseSucceed(() => null)))
       return Msg.ReaderLoaded({ post, title: feed?.title ?? '', back: feed ? feedRoute(feed) : Route.Home() })
     }).pipe(Effect.catch(error => Effect.succeed(Msg.ReaderFailed({ error: error.status === 404
       ? 'This article is no longer available in Tarang.'
@@ -40,8 +48,11 @@ export class LoadReader extends Command.Service<LoadReader>()('LoadReader', {
   }))
 }
 
+// The lists show the change at once and drop it again if the write fails.
 export class WriteArticle extends Command.Service<WriteArticle>()('WriteArticle', {
-  args: { id: ArticleId, write: ArticleWrite }, mode: 'queue', group: ['id'], success: Msg
+  args: { id: ArticleId, write: ArticleWrite }, mode: 'queue', group: ['id'], success: Msg,
+  optimistic: ({ id, write }) => patchPosts(id, post =>
+    write._tag === 'MarkRead' ? { ...post, isRead: true } : { ...post, isStarred: write.starred })
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
@@ -73,8 +84,9 @@ export class LoadCategories extends Command.Service<LoadCategories>()('LoadCateg
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
+    const summary = yield* lastSummary
     return ({ usedOnly }) => Effect.gen(function*() {
-      const names = usedOnly ? visibleCategories(yield* api.fetchSummary())
+      const names = usedOnly ? visibleCategories((yield* summary).all)
         : (yield* api.listCategories()).map(category => category.name)
       return Msg.CategoriesLoaded({ names })
     }).pipe(Effect.catch(() => Effect.succeed(Msg.CategoriesFailed())))
@@ -82,7 +94,7 @@ export class LoadCategories extends Command.Service<LoadCategories>()('LoadCateg
 }
 
 export class SaveFeed extends Command.Service<SaveFeed>()('SaveFeed', {
-  args: { write: FeedWrite }, success: Msg
+  args: { write: FeedWrite }, success: Msg, invalidates: () => [Summary, Starred]
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
@@ -108,7 +120,7 @@ export class SaveFeed extends Command.Service<SaveFeed>()('SaveFeed', {
 }
 
 export class ApplyBulk extends Command.Service<ApplyBulk>()('ApplyBulk', {
-  args: { write: BulkWrite, ids: S.Array(FeedId) }, success: Msg
+  args: { write: BulkWrite, ids: S.Array(FeedId) }, success: Msg, invalidates: () => [Summary, Starred]
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
@@ -128,15 +140,15 @@ export class ApplyBulk extends Command.Service<ApplyBulk>()('ApplyBulk', {
       }
       const message = `${succeeded.length} of ${ids.length} feeds updated.` +
         (failed.length ? ' Failed feeds remain selected. Try again.' : '')
-      return Msg.BulkFinished({ write, succeeded, failed, message })
+      return Msg.BulkFinished({ failed, message })
     }).pipe(Effect.catch(() => Effect.succeed(Msg.BulkFinished({
-      write, succeeded: [], failed: ids,
+      failed: ids,
       message: 'Could not prepare this update. Your selection is unchanged. Try again.'
     }))))
   }))
 }
 
 export const commands = Layer.mergeAll(
-  Refresh.layer, LoadReader.layer, WriteArticle.layer, LoadEdit.layer,
+  ReloadLists.layer, LoadReader.layer, WriteArticle.layer, LoadEdit.layer,
   LoadCategories.layer, SaveFeed.layer, ApplyBulk.layer
 )

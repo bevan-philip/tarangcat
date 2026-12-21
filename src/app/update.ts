@@ -1,31 +1,27 @@
+import * as Option from 'effect/Option'
+import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import * as Command from 'effect/ui/Command'
 import * as Router from 'effect/ui/Router'
 import type * as Component from 'effect/ui/Component'
 import { HOME_CATEGORY } from '../data/tarang'
-import type { ArticleId, Post } from '../data/types'
+import type { ArticleId } from '../data/types'
 import { Alert, SaveSettings } from './browser'
 import { visibleCategories } from './categories'
-import { ApplyBulk, LoadCategories, LoadEdit, LoadReader, Refresh, SaveFeed, WriteArticle } from './commands'
+import { ApplyBulk, LoadCategories, LoadEdit, LoadReader, ReloadLists, SaveFeed, WriteArticle } from './commands'
+import { AppDef } from './definition'
 import {
   type ArticleWrite, type Bulk, type BulkWrite, type Categories, type Editor, editorOf, type FeedWrite, type ListPage, type Model,
   type Msg, type Page, type Reader
 } from './model'
+import type { Feeds } from './queries'
 import { Route } from './routes'
 import { applySettings } from './settings'
 
 type Step = Component.Step<Model, Msg, never>
 
-// A write interrupts any stale refresh. Only the last outstanding write restarts
-// refresh, and only if the current page displays a list.
-function refresh(m: Model) {
-  if (m.page._tag !== 'List' && m.page._tag !== 'Starred') return []
-  if (m.bulkBusy || m.save !== 'idle' || Object.keys(m.articlePending).length) return []
-  return [Refresh.make({ starred: m.page._tag === 'Starred' })]
-}
-
-// A loaded summary already lists the categories in use.
-function usedCategories(m?: Model): Categories {
-  return m?.summaryLoaded ? { _tag: 'Loaded', names: visibleCategories(m.all) } : { _tag: 'Loading' }
+// A summary the list page showed already lists the categories in use.
+function usedCategories(feeds: Feeds | null): Categories {
+  return feeds ? { _tag: 'Loaded', names: visibleCategories(feeds) } : { _tag: 'Loading' }
 }
 
 // Feed forms load the categories in use, and the bulk panel every category.
@@ -61,7 +57,7 @@ function withReader(page: Page, change: (reader: Reader) => Reader | null): Page
   return reader ? { ...page, reader } : page
 }
 
-function pageFor(route: Route, m?: Model): Page {
+function pageFor(route: Route, m?: Model, feeds: Feeds | null = null): Page {
   switch (route._tag) {
     case 'Home':
     case 'Tag': return { _tag: 'List', sortOpen: false, expanded: {}, bulk: null }
@@ -78,22 +74,22 @@ function pageFor(route: Route, m?: Model): Page {
         url: add.url ?? '', title: add.title ?? '', feed: '', importance: add.importance ?? 0,
         category: add.tag === HOME_CATEGORY ? '' : add.tag ?? ''
       }
-      return { _tag: 'Add', editor: { draft, categories: usedCategories(m), emojiOpen: false } }
+      return { _tag: 'Add', editor: { draft, categories: usedCategories(feeds), emojiOpen: false } }
     }
   }
 }
 
-function routeState(route: Route, m?: Model) {
+function routeState(route: Route, m?: Model, feeds: Feeds | null = null) {
   const save = m?.save ?? 'idle'
   return {
-    route, page: pageFor(route, m), refreshState: 'ok' as const,
+    route, page: pageFor(route, m, feeds),
     save: save === 'idle' ? save : 'detached' as const
   }
 }
 
 export function initialModel(route: Route, settings: Model['settings']): Model {
   return {
-    ...routeState(route), settings, now: 0, all: {}, summaryLoaded: false, starred: null,
+    ...routeState(route), settings,
     articlePending: {}, articleErrors: {}, bulkBusy: false
   }
 }
@@ -103,9 +99,10 @@ export function loadPage(m: Model) {
   switch (page._tag) {
     case 'Edit': return [LoadEdit.make({ id: page.id })]
     case 'Add': return fetchCategories(page)
-    case 'View': return [LoadReader.make({ id: page.reader.id, all: m.all })]
+    case 'View': return [LoadReader.make({ id: page.reader.id })]
+    // The page's query loads the list.
     case 'List':
-    case 'Starred': return refresh(m)
+    case 'Starred':
     case 'Settings': return []
   }
 }
@@ -115,7 +112,7 @@ function writeArticle($: Step, id: ArticleId, write: ArticleWrite) {
   const errors = { ...articleErrors }
   delete errors[id]
   return $.evolve({ articleErrors: errors, articlePending: { ...articlePending, [id]: (articlePending[id] ?? 0) + 1 } })
-    .run(Command.interrupt(Refresh), WriteArticle.make({ id, write }))
+    .run(WriteArticle.make({ id, write }))
 }
 
 function settleArticle(m: Model, msg: Extract<Msg, { _tag: 'ArticleSaved' | 'ArticleFailed' }>): Model {
@@ -128,20 +125,17 @@ function settleArticle(m: Model, msg: Extract<Msg, { _tag: 'ArticleSaved' | 'Art
     return { ...m, articlePending, articleErrors: { ...m.articleErrors, [id]: msg.write } }
   }
 
+  // The lists follow through WriteArticle's patches; the open reader through its model.
   const { result } = msg
-  const apply = <A extends Post>(post: A) => post.id !== id ? post :
-    { ...post, isRead: result.is_read, isStarred: result.is_starred }
   const page = withReader(m.page, reader => {
     const { state } = reader
     if (reader.id !== id) return null
-    if (state._tag === 'Loaded') return { ...reader, state: { ...state, post: apply(state.post) } }
+    if (state._tag === 'Loaded') {
+      return { ...reader, state: { ...state, post: { ...state.post, isRead: result.is_read, isStarred: result.is_starred } } }
+    }
     return state._tag === 'Loading' ? { ...reader, state: { ...state, confirmed: result } } : null
   })
-  let { all } = m
-  const source = Object.values(all).find(feed => feed.posts.some(post => post.id === id))
-  if (source) all = { ...all, [source.id]: { ...source, posts: source.posts.map(apply) } }
-  const starred = m.starred?.map(apply).filter(post => post.isStarred) ?? null
-  return { ...m, articlePending, page, all, starred }
+  return { ...m, articlePending, page }
 }
 
 function bulkWrite(bulk: Bulk): BulkWrite {
@@ -152,30 +146,29 @@ function bulkWrite(bulk: Bulk): BulkWrite {
   }
 }
 
-function applyBulk($: Step) {
-  const { page, bulkBusy, all } = $.model
+function applyBulk($: Step, all: Feeds) {
+  const { page, bulkBusy } = $.model
   if (page._tag !== 'List' || !page.bulk || bulkBusy) return $
   const { bulk } = page
   const ids = Object.values(all).filter(feed => bulk.selected[feed.id] &&
     (feed.category || HOME_CATEGORY) === bulk.category && feed.importance === bulk.frequency).map(feed => feed.id)
   if (!ids.length) return $
   return $.evolve({ bulkBusy: true, page: { ...page, bulk: { ...bulk, message: '' } } })
-    .run(Command.interrupt(Refresh), ApplyBulk.make({ write: bulkWrite(bulk), ids }))
+    .run(ApplyBulk.make({ write: bulkWrite(bulk), ids }))
 }
 
-export function update($: Step, msg: Msg) {
+export const update = AppDef.update(($, msg) => {
   const m = $.model
+  // The summary as the list showed it, kept for a page that leaves the list.
+  const feeds = Option.getOrNull(AsyncResult.value($.queries.summary))?.all ?? null
   switch (msg._tag) {
     case 'Navigate': return $.run(Router.push(Route, msg.route).pipe(Command.asNoop))
     case 'RouteChanged': {
-      const next: Model = { ...m, ...routeState(msg.route, m) }
-      return $.set(next).run(Command.interrupt(Refresh), Command.interrupt(LoadReader),
+      const next: Model = { ...m, ...routeState(msg.route, m, feeds) }
+      return $.set(next).run(Command.interrupt(LoadReader),
         Command.interrupt(LoadEdit), Command.interrupt(LoadCategories), ...loadPage(next))
     }
-    case 'Refresh': return (m.refreshState === 'failed' ? $.evolve({ refreshState: 'retrying' }) : $).run(...refresh(m))
-    case 'SummaryLoaded': return $.evolve({ all: msg.all, now: msg.now, summaryLoaded: true, refreshState: 'ok' })
-    case 'StarredLoaded': return $.evolve({ starred: msg.posts, refreshState: 'ok' })
-    case 'RefreshFailed': return $.evolve({ refreshState: 'failed' })
+    case 'Refresh': return $.run(ReloadLists.make())
     case 'ToggleSort': return $.evolve({ page: withList(m.page, list => ({ ...list, sortOpen: !list.sortOpen })) })
     case 'ToggleFeed': return $.evolve({ page: withList(m.page, list => {
       const expanded = list.expanded[msg.id] ?? (m.settings['mode-expand'] === 'all')
@@ -210,10 +203,7 @@ export function update($: Step, msg: Msg) {
     }
     case 'WriteArticle': return writeArticle($, msg.id, msg.write)
     case 'ArticleFailed':
-    case 'ArticleSaved': {
-      const next = settleArticle(m, msg)
-      return $.set(next).run(...refresh(next))
-    }
+    case 'ArticleSaved': return $.set(settleArticle(m, msg))
     case 'RetryEdit': {
       if (m.page._tag !== 'Edit' || m.page.form._tag !== 'Failed') return $
       const next: Model = { ...m, page: { ...m.page, form: { _tag: 'Loading' } } }
@@ -223,7 +213,7 @@ export function update($: Step, msg: Msg) {
       ? $.evolve({ page: { ...m.page, form: { _tag: 'Failed', error: msg.error } } }) : $
     case 'EditLoaded': {
       if (m.page._tag !== 'Edit' || m.page.form._tag !== 'Loading') return $
-      const editor = { draft: msg.draft, categories: usedCategories(m), emojiOpen: false }
+      const editor = { draft: msg.draft, categories: usedCategories(feeds), emojiOpen: false }
       const page: Page = { ...m.page, form: { _tag: 'Ready', editor } }
       return $.evolve({ page }).run(...fetchCategories(page))
     }
@@ -243,15 +233,15 @@ export function update($: Step, msg: Msg) {
         ? { _tag: msg._tag === 'DeleteFeed' ? 'Delete' : 'Edit', id: m.page.id, draft }
         : msg._tag === 'SubmitFeed' ? { _tag: 'Add', draft } : null
       if (!write) return $
-      return $.evolve({ save: 'saving' }).run(Command.interrupt(Refresh), SaveFeed.make({ write }))
+      return $.evolve({ save: 'saving' }).run(SaveFeed.make({ write }))
     }
     case 'SaveFailed':
     case 'SaveCancelled':
     case 'FeedSaved': {
       const next: Model = { ...m, save: 'idle' }
       if (msg._tag === 'FeedSaved' && m.save === 'saving') return $.set(next).run(Router.push(Route, msg.route).pipe(Command.asNoop))
-      if (msg._tag === 'SaveFailed') return $.set(next).run(Alert.make({ message: msg.message }), ...refresh(next))
-      return $.set(next).run(...refresh(next))
+      if (msg._tag === 'SaveFailed') return $.set(next).run(Alert.make({ message: msg.message }))
+      return $.set(next)
     }
     case 'RetryCategories': {
       if (categoriesOf(m.page)?._tag !== 'Failed') return $
@@ -279,25 +269,14 @@ export function update($: Step, msg: Msg) {
       return m.bulkBusy ? $ : $.evolve({ page: withList(m.page, list =>
         list.bulk ? { ...list, bulk: { ...list.bulk, ...patch, message: '' } } : list) })
     }
-    case 'ApplyBulk': return applyBulk($)
-    case 'BulkCancelled': {
-      const next = { ...m, bulkBusy: false }
-      return $.set(next).run(...refresh(next))
-    }
+    case 'ApplyBulk': return feeds ? applyBulk($, feeds) : $
+    case 'BulkCancelled': return $.evolve({ bulkBusy: false })
+    // ApplyBulk invalidated the summary, which refetches with the changes.
     case 'BulkFinished': {
-      const all = { ...m.all }
-      const { write } = msg
-      for (const id of msg.succeeded) {
-        const feed = all[id]
-        if (write._tag === 'Delete') delete all[id]
-        else if (feed) all[id] = write._tag === 'Move'
-          ? { ...feed, category: write.category } : { ...feed, importance: write.importance }
-      }
       const selected = Object.fromEntries(msg.failed.map(id => [id, true]))
       const page = withList(m.page, list =>
         list.bulk ? { ...list, bulk: { ...list.bulk, message: msg.message, selected } } : list)
-      const next: Model = { ...m, all, page, bulkBusy: false }
-      return $.set(next).run(...refresh(next))
+      return $.evolve({ page, bulkBusy: false })
     }
   }
-}
+})

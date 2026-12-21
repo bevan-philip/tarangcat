@@ -225,3 +225,46 @@ test('a reload does not bring back writes that were pending when the page was le
   await star.click()
   await expect(page.getByRole('button', { name: 'Unstar Article 1' })).toBeVisible()
 })
+
+function countSummaries(page) {
+  const count = { summaries: 0 }
+  page.on('request', req => { if (req.url().endsWith('/tarang/v1/summary')) count.summaries++ })
+  return count
+}
+
+test('the list rereads every minute while shown and when the tab shows again', async ({ page }) => {
+  await mockApi(page)
+  await page.clock.install()
+  const count = countSummaries(page)
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Article 1', exact: true })).toBeVisible()
+  expect(count.summaries).toBe(1)
+  await page.clock.runFor(60_000)
+  await expect.poll(() => count.summaries).toBe(2)
+
+  const show = visible => page.evaluate(visible => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visible ? 'visible' : 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, visible)
+  await show(false)
+  await page.clock.runFor(120_000)
+  expect(count.summaries).toBe(2)
+  await show(true)
+  await expect.poll(() => count.summaries).toBe(3)
+})
+
+test('a star shows at once and holds off rereading the list until Tarang confirms it', async ({ page }) => {
+  const api = await mockApi(page)
+  let release
+  api.holdWrite = new Promise(resolve => { release = resolve })
+  const count = countSummaries(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Star Article 1' }).click()
+  await expect(page.getByRole('button', { name: 'Unstar Article 1' })).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.waitForTimeout(300)
+  expect(count.summaries).toBe(1)
+  release()
+  await expect.poll(() => count.summaries).toBe(2)
+  await expect(page.getByRole('button', { name: 'Unstar Article 1' })).toBeEnabled()
+})

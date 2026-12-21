@@ -224,7 +224,7 @@ function postRow(h: Html.H<Msg>, m: Model, post: Post, time: number, now: number
   return h.li.key(post.id).class(ageClass(age)).children(
     post.url.startsWith('id:') ? h.span.class('txt').children(articleLabel(post)) : articleLink(h, m, post),
     h.span.class('ago').children(time ? ageLabel(age) : ''),
-    starButton(h, m, post),
+    starButton(h, post),
     articleError(h, m, post.id)
   )
 }

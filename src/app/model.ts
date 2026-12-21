@@ -53,7 +53,6 @@ export type ListPage = Extract<Page, { _tag: 'List' }>
 export type FormPage = Extract<Page, { _tag: 'Add' | 'Edit' }>
 export const Model = S.Struct({
   route: Route, page: Page, settings: Settings,
-  articlePending: S.Record(ArticleId, S.Number),
   // The failed write, by article ID. Try again repeats it.
   articleErrors: S.Record(ArticleId, ArticleWrite),
   save: Save,

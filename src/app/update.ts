@@ -68,7 +68,7 @@ function routeState(route: Route, m?: Model) {
 export function initialModel(route: Route, settings: Model['settings']): Model {
   return {
     ...routeState(route), settings,
-    articlePending: {}, articleErrors: {}, bulkBusy: false
+    articleErrors: {}, bulkBusy: false
   }
 }
 
@@ -86,27 +86,19 @@ export function loadPage(m: Model) {
 }
 
 function writeArticle($: Step, id: ArticleId, write: ArticleWrite) {
-  const { articlePending, articleErrors } = $.model
-  const errors = { ...articleErrors }
+  const errors = { ...$.model.articleErrors }
   delete errors[id]
-  return $.evolve({ articleErrors: errors, articlePending: { ...articlePending, [id]: (articlePending[id] ?? 0) + 1 } })
-    .run(WriteArticle.make({ id, write }))
+  return $.evolve({ articleErrors: errors }).run(WriteArticle.make({ id, write }))
 }
 
 function settleArticle(m: Model, msg: Extract<Msg, { _tag: 'ArticleSaved' | 'ArticleFailed' }>): Model {
   const { id } = msg
-  const articlePending = { ...m.articlePending }
-  const count = (articlePending[id] ?? 1) - 1
-  if (count) articlePending[id] = count
-  else delete articlePending[id]
-  if (msg._tag === 'ArticleFailed') {
-    return { ...m, articlePending, articleErrors: { ...m.articleErrors, [id]: msg.write } }
-  }
+  if (msg._tag === 'ArticleFailed') return { ...m, articleErrors: { ...m.articleErrors, [id]: msg.write } }
 
   // The lists follow through WriteArticle's patches; the open reader through its model.
   const { result } = msg
   const page = withReader(m.page, reader => reader.id === id ? { ...reader, confirmed: result } : null)
-  return { ...m, articlePending, page }
+  return { ...m, page }
 }
 
 function bulkWrite(bulk: Bulk): BulkWrite {

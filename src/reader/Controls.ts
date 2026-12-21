@@ -6,18 +6,19 @@ import * as Stream from 'effect/Stream'
 import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { Msg, type Model } from '../app/model'
+import { WriteArticle } from '../app/commands'
 import type { StarredResult, SummaryResult } from '../app/queries'
 import { Route } from '../app/routes'
 import { ArticleId, type Post } from '../data/types'
 import { articleLabel, safeUrl } from './sanitization'
 
-export function starButton(h: Html.H<Msg>, m: Model, post: Post) {
+export function starButton(h: Html.H<Msg>, post: Post) {
   const action = post.isStarred ? 'Unstar' : 'Star'
   return h.button.class('article-star').attrs({
     type: 'button', title: `${action} article`,
     'aria-label': `${action} ${articleLabel(post)}`,
     'aria-pressed': post.isStarred ? 'true' : 'false'
-  }).disabled(!!m.articlePending[post.id])
+  }).disabled(h.isRunning(WriteArticle, { id: post.id }))
     .on('click', Msg.WriteArticle({ id: post.id, write: { _tag: 'SetStar', starred: !post.isStarred } }))
     .children(post.isStarred ? '★' : '☆')
 }
@@ -26,7 +27,7 @@ export function articleError(h: Html.H<Msg>, m: Model, id: ArticleId) {
   const write = m.articleErrors[id]
   return write && h.span.class('article-error').attr('role', 'alert').children(
     write._tag === 'MarkRead' ? 'Could not mark this article as read.' : 'Could not save this article’s star.', ' ',
-    h.button.attr('type', 'button').disabled(!!m.articlePending[id])
+    h.button.attr('type', 'button').disabled(h.isRunning(WriteArticle, { id }))
       .on('click', Msg.WriteArticle({ id, write })).children('Try again')
   )
 }
@@ -116,7 +117,7 @@ export function starred(h: Html.H<Msg>, m: Model, result: StarredResult) {
       : posts.length === 0
       ? h.p('Star an article to keep it here.')
       : h.ol.class('starred-list').children(posts.map(post => h.li.key(post.id).children(
-        starButton(h, m, post),
+        starButton(h, post),
         h.div(
           articleLink(h, m, post),
           h.p.class('starred-source').children(post.feedTitle, ' · ', post.publishedAt.toLocaleDateString()),

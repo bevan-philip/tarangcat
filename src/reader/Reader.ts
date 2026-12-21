@@ -53,7 +53,7 @@ function loadedArticle(h: Html.H<Msg>, m: Model, title: string, post: Post) {
       h.p.class('reader-source').children(title),
       h.h1.attr('tabindex', '-1').onMount(focusTitle()).children(post.title || '(untitled)'),
       h.div.class('reader-meta').onMount(articleEvents()).children(
-        starButton(h, m, post),
+        starButton(h, post),
         Number.isFinite(Number(published)) && h.time.attr('datetime', published.toISOString()).children(
           published.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
         ),

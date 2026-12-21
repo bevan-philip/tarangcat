@@ -1,0 +1,113 @@
+import * as Effect from 'effect/Effect'
+import * as Queue from 'effect/Queue'
+import * as Stream from 'effect/Stream'
+import * as Mount from 'effect/ui/Mount'
+import type * as Html from 'effect/ui/html/Html'
+import { Msg, type Model } from '../app/model'
+import type { Post } from '../data/types'
+import { articleLabel, safeUrl } from './sanitization'
+
+export function starButton(h: Html.H<Msg>, m: Model, post: Post) {
+  const action = post.isStarred ? 'Unstar' : 'Star'
+  return h.button.class('article-star').attrs({
+    type: 'button', title: `${action} article`,
+    'aria-label': `${action} ${articleLabel(post)}`,
+    'aria-pressed': post.isStarred ? 'true' : 'false'
+  }).disabled(!!m.articlePending[post.id])
+    .on('click', Msg.WriteArticle({ id: post.id, flags: { is_starred: !post.isStarred } }))
+    .children(post.isStarred ? '★' : '☆')
+}
+
+export function articleError(h: Html.H<Msg>, m: Model, id: string) {
+  const error = m.articleErrors[id]
+  return error && h.span.class('article-error').attr('role', 'alert').children(
+    error.message, ' ',
+    h.button.attr('type', 'button').disabled(!!m.articlePending[id])
+      .on('click', Msg.WriteArticle({ id, flags: error.flags })).children('Try again')
+  )
+}
+
+// HTML's click event has no auxclick counterpart. Delegate both to one scoped
+// listener pair per list, leaving modified clicks and Open original native.
+export const articleEvents = Mount.makeStream('ArticleEvents', {}, (node: HTMLElement) =>
+  Stream.callback<Msg>(queue => {
+    const activate = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return
+      const link = event.target.closest<HTMLAnchorElement>('a[data-article]')
+      if (!link) return
+      const { article: id, back, read } = link.dataset
+      if (!id) return
+      if (event.type === 'auxclick') {
+        if (event.button !== 1) return
+      } else if (back !== undefined) {
+        if (event.defaultPrevented || event.button !== 0) return
+        if (!(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) {
+          event.preventDefault()
+          Queue.offerUnsafe(queue, Msg.OpenArticle({ id, back }))
+          return
+        }
+      }
+      if (!read) Queue.offerUnsafe(queue, Msg.WriteArticle({ id, flags: { is_read: true } }))
+    }
+    return Effect.acquireRelease(
+      Effect.sync(() => {
+        node.addEventListener('click', activate)
+        node.addEventListener('auxclick', activate)
+      }),
+      () => Effect.sync(() => {
+        node.removeEventListener('click', activate)
+        node.removeEventListener('auxclick', activate)
+      })
+    )
+  })
+)
+
+// The list's expanded and truncated modes show or hide the trailing <s>.
+const maxLength = 60, minLength = 24
+const titleBreak = new RegExp(`([-,.!;:)]\\s[^-,.!;:]{0,${maxLength - minLength}}|\\s\\S*)$`)
+function listLabel(h: Html.H<Msg>, title: string) {
+  if (title.length < maxLength) return title
+  const match = titleBreak.exec(title.slice(0, maxLength))
+  const index = match && match.index > minLength ? match.index + 1 : maxLength
+  return h.span(title.slice(0, index), h.s(title.slice(index)))
+}
+
+function sourceLink(h: Html.H<Msg>, post: Post) {
+  return h.a.attrs({
+    'data-article': post.id, 'data-read': post.isRead ? 'true' : undefined,
+    rel: 'noopener noreferrer'
+  })
+}
+
+export function articleLink(h: Html.H<Msg>, _m: Model, post: Post, back = '') {
+  const label = articleLabel(post)
+  return sourceLink(h, post).class('article-link', post.isRead && 'is-read')
+    .attrs({ href: safeUrl(post.url) || `#!/view/${post.id}`, 'data-back': back })
+    .children(back ? label : listLabel(h, label))
+}
+
+export function openOriginal(h: Html.H<Msg>, post: Post) {
+  const href = safeUrl(post.url)
+  return href && sourceLink(h, post).attrs({ href, target: '_blank' }).children('Open original ↗')
+}
+
+export function starred(h: Html.H<Msg>, m: Model) {
+  return h.div.id('starred').key('starred').onMount(articleEvents()).children(
+    h.h2('Starred articles'),
+    m.refreshError && h.p.attr('role', 'alert').children(
+      m.refreshError, ' ', h.button.attr('type', 'button').on('click', Msg.Refresh()).children('Try again')
+    ),
+    m.starred === null
+      ? !m.refreshError && h.p.attr('role', 'status').children('Loading starred articles…')
+      : m.starred.length === 0
+      ? h.p('Star an article to keep it here.')
+      : h.ol.class('starred-list').children(m.starred.map(post => h.li.key(post.id).children(
+        starButton(h, m, post),
+        h.div(
+          articleLink(h, m, post, '/starred'),
+          h.p.class('starred-source').children(post.feedTitle, ' · ', post.publishedAt.toLocaleDateString()),
+          articleError(h, m, post.id)
+        )
+      )))
+  )
+}

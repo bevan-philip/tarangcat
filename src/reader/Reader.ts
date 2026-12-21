@@ -1,0 +1,85 @@
+import * as Effect from 'effect/Effect'
+import * as Stream from 'effect/Stream'
+import * as Component from 'effect/ui/Component'
+import * as Mount from 'effect/ui/Mount'
+import type * as Html from 'effect/ui/html/Html'
+import { Msg, type Model } from '../app/model'
+import { Post } from '../data/types'
+import { articleError, articleEvents, openOriginal, starButton } from './Controls'
+import { renderArticle } from './sanitization'
+
+const fonts = [['serif', 'IBM Plex Serif'], ['sans', 'Inter'], ['mono', 'iA Writer Duospace']] as const
+const sizes = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] as const
+const themes = [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']] as const
+
+type Choices = readonly (readonly [string, string])[]
+function preference(h: Html.H<Msg>, label: string, ariaLabel: string, name: string, choices: Choices, selected: string) {
+  return h.label(label,
+    h.select.attr('aria-label', ariaLabel).value(selected)
+      .on('change', ({ value }) => Msg.ReaderSetting({ name, value }))
+      .children(choices.map(([key, text]) => h.option.attr('value', key).children(text)))
+  )
+}
+
+// Loading and loaded headings are distinct elements. Neither preferences nor
+// read/star updates should reset focus or scroll position after the article opens.
+const focusTitle = Mount.make('FocusReaderTitle', {}, (node: HTMLHeadingElement) => Effect.sync(() => {
+  window.scrollTo(0, 0)
+  node.focus({ preventScroll: true })
+  return Component.noop
+}))
+
+const { content, summary, url } = Post.fields
+const articleBody = Mount.make('ArticleBody', { args: { content, summary, url } },
+  (node: HTMLDivElement, _initial, changes) => Stream.runForEach(changes, body =>
+    Effect.sync(() => renderArticle(node, body))
+  ).pipe(Effect.as(Component.noop))
+)
+
+function loadedArticle(h: Html.H<Msg>, m: Model, title: string, post: Post) {
+  const published = post.publishedAt
+  return h.div.class('reader-page').children(
+    h.header.class('reader-heading').children(
+      h.p.class('reader-source').children(title),
+      h.h1.attr('tabindex', '-1').onMount(focusTitle()).children(post.title || '(untitled)'),
+      h.div.class('reader-meta').onMount(articleEvents()).children(
+        starButton(h, m, post),
+        Number.isFinite(Number(published)) && h.time.attr('datetime', published.toISOString()).children(
+          published.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
+        ),
+        openOriginal(h, post)
+      ),
+      articleError(h, m, post.id)
+    ),
+    h.div.class('reader-content').onMount(articleBody({
+      content: post.content, summary: post.summary, url: post.url
+    }))
+  )
+}
+
+export function reader(h: Html.H<Msg>, m: Model) {
+  const id = m.route.id
+  const current = m.reader?.id === id ? m.reader : null
+  const back = current?.back || '/'
+  const font = fonts.find(([key]) => key === m.settings['reader-font'])?.[0] ?? 'serif'
+  const size = sizes.find(([key]) => key === m.settings['reader-size'])?.[0] ?? 'medium'
+  const theme = themes.find(([key]) => key === m.settings['mode-theme'])?.[0] ?? 'auto'
+  return h.main.key(`reader-${id}`).class('reader-shell', `reader-font-${font}`, `reader-size-${size}`)
+    .attr('data-loaded', current?.post ? id : '')
+    .on('keydown', ({ key, editable }) => key === 'Escape' && !editable ? Msg.Navigate({ path: back }) : undefined)
+    .children(
+      h.nav.class('reader-toolbar').attr('aria-label', 'Reader navigation').children(
+        h.a.attr('href', `#!${back}`).children(back === '/starred' ? '← Back to starred articles' : '← Back to feeds'),
+        h.div.class('reader-controls').attr('aria-label', 'Reading preferences').children(
+          preference(h, 'Font', 'Reader font', 'reader-font', fonts, font),
+          preference(h, 'Size', 'Reader text size', 'reader-size', sizes, size),
+          preference(h, 'Appearance', 'Reader appearance', 'mode-theme', themes, theme)
+        )
+      ),
+      current?.post ? loadedArticle(h, m, current.title, current.post) : h.div.class('reader-page').children(
+        h.h1.attr('tabindex', '-1').onMount(focusTitle()).children(current?.error ? 'Article unavailable' : 'Loading article…'),
+        h.p.attr('role', 'status').children(current?.error || 'Fetching cached content from Tarang.'),
+        current?.error && h.button.attr('type', 'button').on('click', Msg.RetryReader()).children('Try again')
+      )
+    )
+}

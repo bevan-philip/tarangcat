@@ -1,5 +1,5 @@
 import type * as Html from 'effect/ui/html/Html'
-import { Importances } from '../app/categories'
+import { categoryLoadError, Importances } from '../app/categories'
 import { Msg, type Draft, type Model } from '../app/model'
 import { webp } from '../assets'
 import { HOME_CATEGORY } from '../data/tarang'
@@ -17,6 +17,8 @@ const emoji = [
 function categoryField(h: Html.H<Msg>, m: Model, category: string) {
   const current = category.trim() || HOME_CATEGORY
   const button = h.button.attr('type', 'button').disabled(m.save !== 'idle')
+  const { categories } = m
+  const names = categories?._tag === 'Loaded' ? categories.names : []
   return h.div(
     h.label('Category').attr('for', 'category').class('optional'),
     h.input.id('category').attr('type', 'text').value(category)
@@ -27,17 +29,17 @@ function categoryField(h: Html.H<Msg>, m: Model, category: string) {
     m.emojiOpen && h.div.class('emoji-picker').key('emoji-picker').children(
       emoji.map(value => button.on('click', Msg.PickEmoji({ value }), { preventDefault: true }).children(value))
     ),
-    m.categories && m.categories.length > 0 && h.div.class('category-choices').key('category-choices')
+    names.length > 0 && h.div.class('category-choices').key('category-choices')
       .attrs({ role: 'group', 'aria-label': 'Existing categories' }).children(
-        m.categories.map(name => button.key(name)
+        names.map(name => button.key(name)
           .class(/[\p{L}\p{N}]/u.test(name) ? 'text-category' : 'emoji-category')
           .attr('aria-pressed', `${current === name}`)
           .on('click', Msg.ChangeDraft({ category: name === HOME_CATEGORY ? '' : name }))
           .children(name))
       ),
-    m.categoryError ? h.p.class('note').attr('role', 'status').children(
-      m.categoryError, ' ', button.on('click', Msg.RetryCategories()).children('Try again')
-    ) : m.categories === null && h.p('Loading categories…').class('note').attr('role', 'status'),
+    categories?._tag === 'Failed' ? h.p.class('note').attr('role', 'status').children(
+      categoryLoadError, ' ', button.on('click', Msg.RetryCategories()).children('Try again')
+    ) : categories?._tag === 'Loading' && h.p('Loading categories…').class('note').attr('role', 'status'),
     h.p('Choose an existing category or type a new one.').class('note'),
     h.p('(Optional. If left blank, this follow appears on the main page.)').class('note')
   )

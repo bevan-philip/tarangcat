@@ -175,3 +175,23 @@ test('navigation clears the panel but lets the whole submitted batch finish', as
   await expect(page.locator('#imps .active')).toContainText('Occasional')
   await expect(page.locator('#bulk-panel')).toHaveCount(0)
 })
+
+test('retrying categories in bulk edit reloads every category, not only those in use', async ({ page }) => {
+  await setup(page)
+  await page.getByRole('button', { name: 'Manage feeds' }).click()
+  let fail = true
+  const requests = []
+  await page.route('**/tarang/v1/category', route => {
+    requests.push(route.request().url().split('/tarang/v1/')[1])
+    return route.fulfill(fail ? { status: 503 } : { json: [{ pk: 9, name: 'Unused' }] })
+  })
+  page.on('request', req => { if (req.url().endsWith('/tarang/v1/summary')) requests.push('summary') })
+  await page.getByRole('button', { name: 'Manage feeds' }).click()
+  await page.getByLabel('Action', { exact: true }).selectOption('category')
+  await expect(page.getByRole('status').filter({ hasText: 'Categories could not be loaded' })).toBeVisible()
+  fail = false
+  await page.getByRole('button', { name: 'Retry categories' }).click()
+  await expect(page.locator('#bulk-categories option')).toHaveCount(1)
+  await expect(page.locator('#bulk-categories option')).toHaveAttribute('value', 'Unused')
+  expect(requests).toEqual(['category', 'category'])
+})

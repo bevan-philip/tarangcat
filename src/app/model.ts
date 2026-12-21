@@ -30,9 +30,13 @@ const Reader = S.Struct({ id: S.String, back: S.NullOr(Route), state: ReaderStat
 const Save = S.Literals(['idle', 'saving', 'detached'])
 // Add starts Ready with a prefilled draft. Edit loads its draft first.
 const Form = S.TaggedUnion({ Loading: {}, Failed: { error: S.String }, Ready: { draft: Draft } })
+const Names = S.Array(S.String)
+// The feed form offers the categories in use. Bulk edit offers every category.
+const Categories = S.TaggedUnion({
+  Loading: { usedOnly: S.Boolean }, Failed: { usedOnly: S.Boolean }, Loaded: { names: Names }
+})
 const Feeds = S.Record(S.String, Follow)
 const Starred = S.Array(StarredPost)
-const Names = S.Array(S.String)
 export const Model = S.Struct({
   route: Route, settings: Settings, now: S.Number,
   all: Feeds, summaryLoaded: S.Boolean, starred: S.NullOr(Starred), refreshError: S.NullOr(S.String),
@@ -41,7 +45,7 @@ export const Model = S.Struct({
   articlePending: S.Record(S.String, S.Number),
   articleErrors: S.Record(S.String, S.Struct({ flags: Flags, message: S.String })),
   form: S.NullOr(Form), save: Save, emojiOpen: S.Boolean,
-  categories: S.NullOr(Names), categoryError: S.NullOr(S.String),
+  categories: S.NullOr(Categories),
   // bulkBusy outlives the panel, which cannot reopen until the run finishes.
   // An open panel is therefore pending exactly when bulkBusy is set.
   bulk: S.NullOr(Bulk), bulkBusy: S.Boolean

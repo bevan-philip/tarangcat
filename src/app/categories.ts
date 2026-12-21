@@ -7,6 +7,8 @@ export function visibleCategories(follows: Readonly<Record<string, Follow>>) {
   return [HOME, ...[...used].sort()]
 }
 
+export const categoryLoadError = 'Categories could not be loaded. You can still type a category.'
+
 // Labels and refresh tiers adapted from Fraidycat v1.1 (vendor/fraidycat/LICENSE.md).
 export const Importances = [
   [0, 'Real-time', '🚄', 'Following this with complete devotion.'],

@@ -19,8 +19,18 @@ function refresh(m: Model) {
   return [Refresh.make({ starred: m.route._tag === 'Starred' })]
 }
 
-function routeState(route: Route, previous?: Route, save: Model['save'] = 'idle') {
-  const back = previous?._tag === 'Starred' ? previous : null
+// A loaded summary already lists the categories in use.
+function usedCategories(m?: Model): Model['categories'] {
+  return m?.summaryLoaded ? { _tag: 'Loaded', names: visibleCategories(m.all) } : { _tag: 'Loading', usedOnly: true }
+}
+
+function fetchCategories(categories: Model['categories']) {
+  return categories?._tag === 'Loading' ? [LoadCategories.make({ usedOnly: categories.usedOnly })] : []
+}
+
+function routeState(route: Route, m?: Model) {
+  const back = m?.route._tag === 'Starred' ? m.route : null
+  const save = m?.save ?? 'idle'
   const add = route._tag === 'Add' ? route.search : null
   return {
     route, refreshError: null, sortOpen: false, expanded: {},
@@ -31,7 +41,8 @@ function routeState(route: Route, previous?: Route, save: Model['save'] = 'idle'
       url: add.url ?? '', title: add.title ?? '', feed: '', importance: add.importance ?? 0,
       category: add.tag === HOME_CATEGORY ? '' : add.tag ?? ''
     } } as const : route._tag === 'Edit' ? { _tag: 'Loading' } as const : null,
-    emojiOpen: false, save: save === 'idle' ? save : 'detached' as const, bulk: null, categoryError: null, categories: null
+    emojiOpen: false, save: save === 'idle' ? save : 'detached' as const, bulk: null,
+    categories: add ? usedCategories(m) : null
   }
 }
 
@@ -45,7 +56,7 @@ export function initialModel(route: Route, settings: Model['settings']): Model {
 export function loadPage(m: Model) {
   switch (m.route._tag) {
     case 'Edit': return [LoadEdit.make({ id: m.route.params.id })]
-    case 'Add': return m.summaryLoaded ? [] : [LoadCategories.make({ usedOnly: true })]
+    case 'Add': return fetchCategories(m.categories)
     case 'View': return [LoadReader.make({ id: m.route.params.id, all: m.all })]
     default: return refresh(m)
   }
@@ -108,8 +119,7 @@ export function update($: Step, msg: Msg) {
   switch (msg._tag) {
     case 'Navigate': return $.run(Router.push(Route, msg.route).pipe(Command.asNoop))
     case 'RouteChanged': {
-      const next: Model = { ...m, ...routeState(msg.route, m.route, m.save),
-        categories: msg.route._tag === 'Add' && m.summaryLoaded ? visibleCategories(m.all) : null }
+      const next: Model = { ...m, ...routeState(msg.route, m) }
       return $.set(next).run(Command.interrupt(Refresh), Command.interrupt(LoadReader),
         Command.interrupt(LoadEdit), Command.interrupt(LoadCategories), ...loadPage(next))
     }
@@ -149,8 +159,11 @@ export function update($: Step, msg: Msg) {
     }
     case 'RetryEdit': return m.form?._tag === 'Failed' ? $.evolve({ form: { _tag: 'Loading' } }).run(...loadPage(m)) : $
     case 'EditFailed': return m.form?._tag === 'Loading' ? $.evolve({ form: { _tag: 'Failed', error: msg.error } }) : $
-    case 'EditLoaded': return m.form?._tag !== 'Loading' ? $ : $.evolve({ form: { _tag: 'Ready', draft: msg.draft }, categories: m.summaryLoaded ? visibleCategories(m.all) : null })
-      .run(...(m.summaryLoaded ? [] : [LoadCategories.make({ usedOnly: true })]))
+    case 'EditLoaded': {
+      if (m.form?._tag !== 'Loading') return $
+      const categories = usedCategories(m)
+      return $.evolve({ form: { _tag: 'Ready', draft: msg.draft }, categories }).run(...fetchCategories(categories))
+    }
     case 'ChangeDraft': {
       const { _tag, ...patch } = msg
       return changeDraft($, draft => ({ ...draft, ...patch }))
@@ -173,15 +186,21 @@ export function update($: Step, msg: Msg) {
       if (msg._tag === 'SaveFailed') return $.set(next).run(Alert.make({ message: msg.message }), ...refresh(next))
       return $.set(next).run(...refresh(next))
     }
-    case 'RetryCategories': return $.evolve({ categoryError: null }).run(LoadCategories.make({ usedOnly: !m.bulk }))
-    case 'CategoriesLoaded': return $.evolve({ categories: msg.names, categoryError: null })
-    case 'CategoriesFailed': return $.evolve({ categoryError: 'Categories could not be loaded. You can still type a category.' })
+    case 'RetryCategories': {
+      if (m.categories?._tag !== 'Failed') return $
+      const categories = { ...m.categories, _tag: 'Loading' } as const
+      return $.evolve({ categories }).run(...fetchCategories(categories))
+    }
+    case 'CategoriesLoaded': return m.categories?._tag === 'Loading'
+      ? $.evolve({ categories: { _tag: 'Loaded', names: msg.names } }) : $
+    case 'CategoriesFailed': return m.categories?._tag === 'Loading'
+      ? $.evolve({ categories: { ...m.categories, _tag: 'Failed' } }) : $
     case 'OpenBulk': return m.bulkBusy ? $ : $.evolve({
       bulk: { category: msg.category, frequency: msg.frequency, selected: {}, operation: 'importance',
         importance: msg.frequency, destination: '', message: '' },
-      categories: null, categoryError: null
+      categories: { _tag: 'Loading', usedOnly: false }
     }).run(LoadCategories.make({ usedOnly: false }))
-    case 'CloseBulk': return $.evolve({ bulk: null, categories: null, categoryError: null }).run(Command.interrupt(LoadCategories))
+    case 'CloseBulk': return $.evolve({ bulk: null, categories: null }).run(Command.interrupt(LoadCategories))
     case 'ChangeBulk': {
       const { _tag, ...patch } = msg
       return m.bulk && !m.bulkBusy ? $.evolve({ bulk: { ...m.bulk, ...patch, message: '' } }) : $

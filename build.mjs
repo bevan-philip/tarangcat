@@ -92,6 +92,7 @@ async function buildScript(assetManifest) {
     entryPoints: [join(here, 'src', 'main.js')],
     bundle: true,
     format: 'esm',
+    conditions: [dev ? 'development' : 'production'],
     target: ['safari15', 'chrome100', 'firefox100'],
     // The vendored view is JSX compiled against hyperapp's `h`, in .js files.
     loader: { '.js': 'jsx' },

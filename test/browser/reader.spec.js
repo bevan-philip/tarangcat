@@ -255,10 +255,11 @@ for (const width of [320, 390, 1280]) {
   })
 }
 
-test('edit bookmark loads and saves feed metadata without requesting a summary until leaving', async ({ page }) => {
+test('edit bookmark loads visible categories once and refreshes the summary after saving', async ({ page }) => {
   const requests = []
   page.on('request', req => { if (req.url().includes('/tarang/v1/')) requests.push(req.url().split('/tarang/v1/')[1]) })
   await mockApi(page)
+  await page.route('**/tarang/v1/category/*', route => route.fulfill({ json: { id: 17 } }))
   let saved
   await page.route('**/tarang/v1/feed/42', async route => {
     if (route.request().method() === 'PATCH') {
@@ -272,10 +273,11 @@ test('edit bookmark loads and saves feed metadata without requesting a summary u
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Fresh title')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByLabel('Title', { exact: true }).fill('Changed title')
-  expect(requests).toEqual(['feed/42', 'category'])
+  await expect(page.getByRole('group', { name: 'Existing categories' }).getByRole('button')).toHaveText(['🏠', 'Outdoors'])
+  expect(requests).toEqual(['feed/42', 'summary'])
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('#follows')).toBeVisible()
-  await expect.poll(() => requests.includes('summary')).toBe(true)
+  await expect.poll(() => requests.filter(path => path === 'summary').length).toBe(2)
   expect(saved.name).toBe('Changed title')
 })
 

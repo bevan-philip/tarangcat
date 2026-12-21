@@ -1,6 +1,6 @@
 //
 // Build: esbuild for the bundle, dart-sass for the stylesheet, content hashes on both,
-// plus the images/fonts the vendored view needs.
+// plus the vendored images and fonts.
 //
 //   node build.mjs [--watch] [--dev]
 //
@@ -27,7 +27,7 @@ const watch = process.argv.includes('--watch')
 const dev = watch || process.argv.includes('--dev')
 const apiBase = process.env.TARANG_API_BASE ?? ''
 
-// main.js imports the stylesheet so the dependency is visible in the source; dart-sass
+// main.ts imports the stylesheet so the dependency is visible in the source; dart-sass
 // compiles it separately, so the bundler just needs it to disappear.
 const stylesheetStub = {
   name: 'stylesheet-stub',
@@ -94,10 +94,6 @@ async function buildScript(assetManifest) {
     format: 'esm',
     conditions: [dev ? 'development' : 'production'],
     target: ['safari15', 'chrome100', 'firefox100'],
-    // The vendored view is JSX compiled against hyperapp's `h`, in .js files.
-    loader: { '.js': 'jsx' },
-    jsxFactory: 'h',
-    jsxFragment: 'div',
     define: {
       __TARANGCAT_ASSETS__: JSON.stringify(assetManifest),
       __TARANG_API_BASE__: JSON.stringify(apiBase),
@@ -155,7 +151,7 @@ await build()
 
 if (watch) {
   const { watch: watchFiles } = await import('node:fs')
-  const targets = [join(here, 'src'), join(vendor, 'js'), join(vendor, 'css')]
+  const targets = [join(here, 'src'), join(vendor, 'css')]
   let queued = null
   for (const target of targets) {
     watchFiles(target, { recursive: true }, () => {

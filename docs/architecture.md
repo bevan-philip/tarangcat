@@ -1,9 +1,56 @@
 # Architecture
 
-Tarangcat runs as static browser code. The Hyperapp view is vendored from Fraidycat v1.1. The adapter in `src/data/tarang.ts` maps Tarang's summary response into the view's follow and post objects.
+Tarangcat is a static TypeScript browser app. `src/main.ts` mounts one persistent
+[Effect UI](https://ui.effect.website/) component with `BrowserHost` and provides
+the Tarang service to its command layers. Effect UI is experimental; `effect`
+is pinned to an exact version. Check the browser suite when upgrading it.
+The layout is adapted from Fraidycat v1.1; the upstream stylesheet, fonts and
+images are [vendored](../vendor/fraidycat/VENDORED.md).
 
-Tarang owns feed, article, and category data in SQLite. Feed and category writes go directly to the API, followed by a summary refetch. The browser keeps the current summary in memory and display preferences in localStorage. Tarang's scheduler fetches feeds independently of the browser. Feed-list refreshes retrieve the current summary every minute, on focus or visibility changes, and when returning to a feed list. Reader, edit, add, and settings routes skip summary requests.
+## Data and ownership
 
-A feed has one category. Importance maps to its refresh interval. The home tab is an explicit Tarang category named 🏠: a feed saved with a blank category is assigned to it, so other readers using the same Tarang instance see a named category instead of a blank one. Feeds without a category (saved by earlier versions or other clients) still appear on the home tab; tarangcat does not reassign them. The summary contains previews of up to ten articles per feed, without full content or GUIDs; the interface has no article pagination. Edit forms load `/tarang/v1/feed/{id}` directly and resolve assigned category names through `/tarang/v1/category`. The feed endpoint also returns article previews, which the edit form discards.
+Tarang owns feeds, categories, cached articles and read/star state in SQLite.
+`src/data/tarang.ts` exposes interruptible Effect operations. `src/data/types.ts`
+decodes the fields the client consumes with Effect Schema. Article timestamps
+arrive as Unix seconds and become dates in the model. Invalid responses,
+network errors and HTTP failures are typed failures, not successful updates.
 
-Activity sparklines require a per-day aggregate endpoint and remain deferred. OPML import/export and article read/starred state are not implemented. The [in-app reader](reader.md) loads cached content on demand from `/tarang/v1/article/{id}`. It sanitizes article HTML with DOMPurify and keeps a copy of the open article until the reader closes. Bookmarked reader routes resolve articles independently of the summary. If the feed is absent from memory, the reader also loads its metadata for the source label and back link.
+`src/app/model.ts` defines the in-memory model and messages. The HTML views in
+`src/components/` and `src/reader/` send messages to `src/app/update.ts`, which
+returns the next state and any commands to run. Only display preferences persist
+in the browser, under the existing `tarangcat.settings` key. Storage failure
+leaves the settings usable for the session.
+
+## Navigation and refresh
+
+`src/app/routes.ts` preserves `#!/` bookmarks and the `#!/add?url=…` bookmarklet.
+A hash-change subscription handles links, Back and Forward without server routes.
+Feed and starred lists refresh on entry, every minute, on focus and when the
+page becomes visible. These subscriptions stop outside list routes. Tarang's
+scheduler fetches the actual feeds independently of the browser.
+
+A feed has one category. Blank categories are saved as the explicit 🏠 category;
+older unassigned feeds still appear there without being rewritten. Importance
+maps to a refresh interval. Add and edit offer categories used by the visible
+tabs, reusing the last summary or loading one on cold entry. Edit loads feed
+metadata directly and resolves an assigned category through `/tarang/v1/category`.
+Bulk moves can also target unused categories.
+
+Summary previews show up to ten articles per feed. Missing titles fall back to
+safe excerpts, using bounded article requests only when the preview lacks text.
+The [reader](reader.md) loads cached content directly, even for bookmarked
+articles outside the summary. A scoped mount renders sanitized HTML. Closing
+the reader releases the open article. OPML and activity sparklines remain deferred.
+
+## Concurrency
+
+- `src/app/commands.ts` uses switch commands for reads. Navigation interrupts
+  obsolete reads, including pending response bodies, not submitted writes.
+- Read and star PATCHes queue per article ID. Different articles can update
+  independently. The returned flags update all visible copies. If a PATCH
+  finishes during a reader load, that reader retains the confirmation until
+  the GET settles, rather than keeping a history of results.
+- A write interrupts stale refreshes. After outstanding writes finish, the
+  current list refetches from Tarang. Bulk updates resolve the destination
+  once, process selected feeds sequentially and leave only failures selected.
+  Closing the panel or changing route does not cancel the batch.

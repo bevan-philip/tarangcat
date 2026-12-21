@@ -6,7 +6,7 @@ import * as Command from 'effect/ui/Command'
 import { HOME_CATEGORY, Tarang } from '../data/tarang'
 import { Follow } from '../data/types'
 import { visibleCategories } from './categories'
-import { Bulk, FeedWrite, Flags, Msg } from './model'
+import { ArticleWrite, Bulk, FeedWrite, Msg } from './model'
 import { feedRoute, Route } from './routes'
 
 // Only reads switch on navigation. All writes belong to the root component,
@@ -41,13 +41,15 @@ export class LoadReader extends Command.Service<LoadReader>()('LoadReader', {
 }
 
 export class WriteArticle extends Command.Service<WriteArticle>()('WriteArticle', {
-  args: { id: S.String, flags: Flags }, mode: 'queue', group: ['id'], success: Msg
+  args: { id: S.String, write: ArticleWrite }, mode: 'queue', group: ['id'], success: Msg
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
-    return ({ id, flags }) => api.updateArticleState(id, flags).pipe(Effect.match({
+    return ({ id, write }) => api.updateArticleState(id,
+      write._tag === 'MarkRead' ? { is_read: true } : { is_starred: write.starred }
+    ).pipe(Effect.match({
       onSuccess: result => Msg.ArticleSaved({ id, result }),
-      onFailure: () => Msg.ArticleFailed({ id, flags })
+      onFailure: () => Msg.ArticleFailed({ id, write })
     }))
   }))
 }

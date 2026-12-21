@@ -15,16 +15,16 @@ export function starButton(h: Html.H<Msg>, m: Model, post: Post) {
     'aria-label': `${action} ${articleLabel(post)}`,
     'aria-pressed': post.isStarred ? 'true' : 'false'
   }).disabled(!!m.articlePending[post.id])
-    .on('click', Msg.WriteArticle({ id: post.id, flags: { is_starred: !post.isStarred } }))
+    .on('click', Msg.WriteArticle({ id: post.id, write: { _tag: 'SetStar', starred: !post.isStarred } }))
     .children(post.isStarred ? '★' : '☆')
 }
 
 export function articleError(h: Html.H<Msg>, m: Model, id: string) {
-  const error = m.articleErrors[id]
-  return error && h.span.class('article-error').attr('role', 'alert').children(
-    error.message, ' ',
+  const write = m.articleErrors[id]
+  return write && h.span.class('article-error').attr('role', 'alert').children(
+    write._tag === 'MarkRead' ? 'Could not mark this article as read.' : 'Could not save this article’s star.', ' ',
     h.button.attr('type', 'button').disabled(!!m.articlePending[id])
-      .on('click', Msg.WriteArticle({ id, flags: error.flags })).children('Try again')
+      .on('click', Msg.WriteArticle({ id, write })).children('Try again')
   )
 }
 
@@ -48,7 +48,7 @@ export const articleEvents = Mount.makeStream('ArticleEvents', {}, (node: HTMLEl
           return
         }
       }
-      if (!read) Queue.offerUnsafe(queue, Msg.WriteArticle({ id, flags: { is_read: true } }))
+      if (!read) Queue.offerUnsafe(queue, Msg.WriteArticle({ id, write: { _tag: 'MarkRead' } }))
     }
     return Effect.acquireRelease(
       Effect.sync(() => {

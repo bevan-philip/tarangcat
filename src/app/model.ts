@@ -13,7 +13,9 @@ export const Bulk = S.Struct({
   category: S.String, frequency: S.Number, selected: Selection,
   operation: Operation, importance: S.Number, destination: S.String, message: S.String
 })
-export const Flags = S.Struct({ is_read: S.optionalKey(S.Boolean), is_starred: S.optionalKey(S.Boolean) })
+// The two article writes. Marking as read never clears the flag.
+export const ArticleWrite = S.TaggedUnion({ MarkRead: {}, SetStar: { starred: S.Boolean } })
+export type ArticleWrite = typeof ArticleWrite.Type
 const Confirmed = S.Struct({ is_read: S.Boolean, is_starred: S.Boolean })
 const ReaderState = S.TaggedUnion({
   // A PATCH can settle while the GET for the same article is in flight. Its
@@ -51,7 +53,8 @@ export const Model = S.Struct({
   sortOpen: S.Boolean, expanded: Selection,
   reader: S.NullOr(Reader),
   articlePending: S.Record(S.String, S.Number),
-  articleErrors: S.Record(S.String, S.Struct({ flags: Flags, message: S.String })),
+  // The failed write, by article ID. Try again repeats it.
+  articleErrors: S.Record(S.String, ArticleWrite),
   form: S.NullOr(Form), save: Save, emojiOpen: S.Boolean,
   categories: S.NullOr(Categories),
   // bulkBusy outlives the panel, which cannot reopen until the run finishes.
@@ -67,8 +70,8 @@ export const Msg = UiSchema.TaggedEnum({
   Setting: setting, ReaderSetting: setting, ToggleSort: {}, ToggleFeed: { id: S.String },
   RetryReader: {},
   ReaderLoaded: { post: Post, title: S.String, back: Route }, ReaderFailed: { error: S.String },
-  WriteArticle: { id: S.String, flags: Flags },
-  ArticleSaved: { id: S.String, result: Confirmed }, ArticleFailed: { id: S.String, flags: Flags },
+  WriteArticle: { id: S.String, write: ArticleWrite },
+  ArticleSaved: { id: S.String, result: Confirmed }, ArticleFailed: { id: S.String, write: ArticleWrite },
   RetryEdit: {}, EditLoaded: { draft: Draft }, EditFailed: { error: S.String },
   ChangeDraft: {
     url: S.optionalKey(S.String), title: S.optionalKey(S.String), category: S.optionalKey(S.String),

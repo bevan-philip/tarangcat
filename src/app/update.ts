@@ -6,7 +6,7 @@ import type { Post } from '../data/types'
 import { Alert, SaveSettings } from './browser'
 import { visibleCategories } from './categories'
 import { ApplyBulk, bulkChange, LoadCategories, LoadEdit, LoadReader, Refresh, SaveFeed, WriteArticle } from './commands'
-import type { Draft, FeedWrite, Flags, Model, Msg } from './model'
+import type { ArticleWrite, Draft, FeedWrite, Model, Msg } from './model'
 import { isList, Route } from './routes'
 
 type Step = Component.Step<Model, Msg, never>
@@ -67,12 +67,12 @@ function changeDraft($: Step, change: (draft: typeof Draft.Type) => typeof Draft
   return form?._tag === 'Ready' ? $.evolve({ ...patch, form: { ...form, draft: change(form.draft) } }) : $
 }
 
-function writeArticle($: Step, id: string, flags: typeof Flags.Type) {
+function writeArticle($: Step, id: string, write: ArticleWrite) {
   const { articlePending, articleErrors } = $.model
   const errors = { ...articleErrors }
   delete errors[id]
   return $.evolve({ articleErrors: errors, articlePending: { ...articlePending, [id]: (articlePending[id] ?? 0) + 1 } })
-    .run(Command.interrupt(Refresh), WriteArticle.make({ id, flags }))
+    .run(Command.interrupt(Refresh), WriteArticle.make({ id, write }))
 }
 
 function settleArticle(m: Model, msg: Extract<Msg, { _tag: 'ArticleSaved' | 'ArticleFailed' }>): Model {
@@ -82,9 +82,7 @@ function settleArticle(m: Model, msg: Extract<Msg, { _tag: 'ArticleSaved' | 'Art
   if (count) articlePending[id] = count
   else delete articlePending[id]
   if (msg._tag === 'ArticleFailed') {
-    const { flags } = msg
-    const message = flags.is_read ? 'Could not mark this article as read.' : 'Could not save this article’s star.'
-    return { ...m, articlePending, articleErrors: { ...m.articleErrors, [id]: { flags, message } } }
+    return { ...m, articlePending, articleErrors: { ...m.articleErrors, [id]: msg.write } }
   }
 
   const { result } = msg
@@ -149,9 +147,9 @@ export function update($: Step, msg: Msg) {
       const { back, state: { confirmed } } = m.reader
       const post = confirmed ? { ...msg.post, isRead: confirmed.is_read, isStarred: confirmed.is_starred } : msg.post
       const next = $.evolve({ reader: { ...m.reader, back: back || msg.back, state: { _tag: 'Loaded', post, title: msg.title } } })
-      return post.isRead ? next : writeArticle(next, post.id, { is_read: true })
+      return post.isRead ? next : writeArticle(next, post.id, { _tag: 'MarkRead' })
     }
-    case 'WriteArticle': return writeArticle($, msg.id, msg.flags)
+    case 'WriteArticle': return writeArticle($, msg.id, msg.write)
     case 'ArticleFailed':
     case 'ArticleSaved': {
       const next = settleArticle(m, msg)

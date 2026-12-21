@@ -75,8 +75,14 @@ export function articleFragment(html: string, base: string) {
   return fragment
 }
 
+// Posts are immutable and the view labels each one twice per render, so the
+// sanitized excerpt is worked out once per post object.
+const labels = new WeakMap<Post, string>()
 export function articleLabel(post: Post) {
-  return post.title || articleExcerpt(post) || '(untitled)'
+  if (post.title) return post.title
+  let label = labels.get(post)
+  if (label === undefined) labels.set(post, label = articleExcerpt(post) || '(untitled)')
+  return label
 }
 
 export function articleExcerpt(post: Post) {

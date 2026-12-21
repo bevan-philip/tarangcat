@@ -43,10 +43,11 @@ fetches the actual feeds independently of the browser.
 
 A feed has one category. Blank categories are saved as the explicit 🏠 category;
 older unassigned feeds still appear there without being rewritten. Importance
-maps to a refresh interval. Add and edit offer categories used by the visible
-tabs, reusing the last summary or loading one on cold entry. Edit loads feed
+maps to a refresh interval. Add and edit offer the categories in use, from the
+summary query the list already holds, or a fresh read on cold entry. Edit loads feed
 metadata directly and resolves an assigned category through `/tarang/v1/category`.
-Bulk moves can also target unused categories.
+Bulk moves can also target unused categories, from their own query. A failed
+reread keeps offering the categories already loaded.
 
 Summary previews show up to ten articles per feed. Missing titles fall back to
 safe excerpts, using bounded article requests only when the preview lacks text.

@@ -1,3 +1,5 @@
+import * as Option from 'effect/Option'
+import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import { HOME_CATEGORY as HOME } from '../data/tarang'
 import { Importance, type Follow } from '../data/types'
 
@@ -5,6 +7,17 @@ export function visibleCategories(follows: Readonly<Record<string, Follow>>) {
   const used = new Set(Object.values(follows).map(follow => follow.category || HOME))
   used.delete(HOME)
   return [HOME, ...[...used].sort()]
+}
+
+/** The categories a form offers. A failed reread keeps the names it last had. */
+export type Categories =
+  | { readonly _tag: 'Loading' } | { readonly _tag: 'Failed' } | { readonly _tag: 'Loaded', readonly names: readonly string[] }
+
+export function categoriesFrom<E>(result: AsyncResult.AsyncResult<readonly string[], E>): Categories {
+  return Option.match(AsyncResult.value(result), {
+    onSome: (names): Categories => ({ _tag: 'Loaded', names }),
+    onNone: (): Categories => result._tag === 'Failure' && !result.waiting ? { _tag: 'Failed' } : { _tag: 'Loading' }
+  })
 }
 
 export const categoryLoadError = 'Categories could not be loaded. You can still type a category.'

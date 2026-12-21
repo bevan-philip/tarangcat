@@ -7,6 +7,7 @@ import { settings } from '../components/Settings'
 import { starred } from '../reader/Controls'
 import { reader } from '../reader/Reader'
 import { subscriptions } from './browser'
+import { categoriesFrom, visibleCategories } from './categories'
 import { AppDef, type H } from './definition'
 import type { Model, Page } from './model'
 import { Route } from './routes'
@@ -19,10 +20,11 @@ function body(h: H, m: Model, page: Exclude<Page, { _tag: 'View' }>) {
     case 'Starred': return starred(h, m, h.queries.starred)
     case 'Settings': return settings(h, m)
     case 'Add':
-    case 'Edit': return feedForm(h, m, page)
+    case 'Edit': return feedForm(h, m, page, categoriesFrom(AsyncResult.map(h.queries.summary, ({ all }) => visibleCategories(all))))
     case 'List': {
       const result = h.queries.summary
-      return feedList(h, m, page, result, Option.getOrElse(AsyncResult.value(result), () => empty))
+      const summary = Option.getOrElse(AsyncResult.value(result), () => empty)
+      return feedList(h, m, page, result, summary, categoriesFrom(h.queries.categories))
     }
   }
 }

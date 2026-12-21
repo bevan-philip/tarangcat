@@ -27,6 +27,16 @@ export class Summary extends Query.Service<Summary>()('tarangcat/Summary', {
   }))
 }
 
+/** Every category, including unused ones, for bulk moves. */
+export class Categories extends Query.Service<Categories>()('tarangcat/Categories', {
+  success: S.Array(S.String), error: ApiError, staleTime: 0
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* Tarang
+    return () => api.listCategories().pipe(Effect.map(categories => categories.map(category => category.name)))
+  }))
+}
+
 export class Starred extends Query.Service<Starred>()('tarangcat/Starred', {
   success: S.Array(StarredPost), error: ApiError, ...refetch
 }) {
@@ -54,3 +64,4 @@ export function patchPosts(id: string, change: <A extends Post>(post: A) => A) {
 
 export type SummaryResult = Query.Result<typeof Summary>
 export type StarredResult = Query.Result<typeof Starred>
+export type CategoriesResult = Query.Result<typeof Categories>

@@ -1,6 +1,6 @@
 import type * as Html from 'effect/ui/html/Html'
 import { categoryOf } from '../app/routes'
-import { categoryLoadError, importanceOf, Importances } from '../app/categories'
+import { type Categories, categoryLoadError, importanceOf, Importances } from '../app/categories'
 import { type Bulk, Msg, type Model } from '../app/model'
 import type { Follow, Importance } from '../data/types'
 
@@ -11,7 +11,7 @@ export function feedSelection(h: Html.H<Msg>, m: Model, bulk: Bulk, feed: Follow
     .on('input', ({ checked }) => Msg.ChangeBulk({ selected: { ...bulk.selected, [feed.id]: checked } }))
 }
 
-function operationFields(h: Html.H<Msg>, m: Model, bulk: Bulk) {
+function operationFields(h: Html.H<Msg>, m: Model, bulk: Bulk, categories: Categories) {
   return h.div.class('bulk-fields').children(
     h.div.children(
       h.label.attr('for', 'bulk-action').children('Action'),
@@ -41,13 +41,13 @@ function operationFields(h: Html.H<Msg>, m: Model, bulk: Bulk) {
       h.label.attr('for', 'bulk-destination').children('Destination category'),
       h.input.id('bulk-destination').attrs({ type: 'text', list: 'bulk-categories', 'aria-describedby': 'bulk-category-help' })
         .value(bulk.destination).on('input', ({ value }) => Msg.ChangeBulk({ destination: value })),
-      h.datalist.id('bulk-categories').children(bulk.categories._tag === 'Loaded' &&
-        bulk.categories.names.map(name => h.option.attr('value', name)))
+      h.datalist.id('bulk-categories').children(categories._tag === 'Loaded' &&
+        categories.names.map(name => h.option.attr('value', name)))
     )
   )
 }
 
-function bulkPanel(h: Html.H<Msg>, m: Model, bulk: Bulk, feeds: readonly Follow[]) {
+function bulkPanel(h: Html.H<Msg>, m: Model, bulk: Bulk, feeds: readonly Follow[], categories: Categories) {
   const selected = feeds.filter(feed => bulk.selected[feed.id]).length
   return h.div.id('bulk-panel').children(
     h.fieldset.disabled(m.bulkBusy).children(
@@ -58,8 +58,8 @@ function bulkPanel(h: Html.H<Msg>, m: Model, bulk: Bulk, feeds: readonly Follow[
         })).children('Select all'),
         h.button.attr('type', 'button').on('click', Msg.ChangeBulk({ selected: {} })).children('Clear selection')
       ),
-      operationFields(h, m, bulk),
-      bulk.operation === 'category' && bulk.categories._tag === 'Failed' && h.p.attr('role', 'status').children(
+      operationFields(h, m, bulk, categories),
+      bulk.operation === 'category' && categories._tag === 'Failed' && h.p.attr('role', 'status').children(
         categoryLoadError, ' ', h.button.attr('type', 'button').on('click', Msg.RetryCategories()).children('Retry categories')
       ),
       h.button.attr('type', 'button').disabled(!selected).on('click', Msg.ApplyBulk()).children(
@@ -75,13 +75,16 @@ function bulkPanel(h: Html.H<Msg>, m: Model, bulk: Bulk, feeds: readonly Follow[
   )
 }
 
-export function bulkFeeds(h: Html.H<Msg>, m: Model, bulk: Bulk | null, frequency: Importance, feeds: readonly Follow[]) {
+// Bulk moves offer every category, including unused ones.
+export function bulkFeeds(
+  h: Html.H<Msg>, m: Model, bulk: Bulk | null, frequency: Importance, feeds: readonly Follow[], categories: Categories
+) {
   const category = categoryOf(m.route)
   return h.section.class('bulk-feeds').key(`bulk-${category}-${frequency}`).children(
     h.button.attrs({ type: 'button', 'aria-expanded': `${!!bulk}`, 'aria-controls': 'bulk-panel' })
       .disabled(!bulk && (m.bulkBusy || !feeds.length))
       .on('click', bulk ? Msg.CloseBulk() : Msg.OpenBulk({ category, frequency }))
       .children('Manage feeds'),
-    bulk && bulkPanel(h, m, bulk, feeds)
+    bulk && bulkPanel(h, m, bulk, feeds, categories)
   )
 }

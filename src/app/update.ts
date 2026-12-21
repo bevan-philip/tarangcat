@@ -6,11 +6,10 @@ import type * as Component from 'effect/ui/Component'
 import { HOME_CATEGORY } from '../data/tarang'
 import type { ArticleId } from '../data/types'
 import { Alert, SaveSettings } from './browser'
-import { visibleCategories } from './categories'
-import { ApplyBulk, LoadCategories, LoadEdit, LoadReader, ReloadLists, SaveFeed, WriteArticle } from './commands'
+import { ApplyBulk, LoadEdit, ReloadCategories, LoadReader, ReloadLists, SaveFeed, WriteArticle } from './commands'
 import { AppDef } from './definition'
 import {
-  type ArticleWrite, type Bulk, type BulkWrite, type Categories, type Editor, editorOf, type FeedWrite, type ListPage, type Model,
+  type ArticleWrite, type Bulk, type BulkWrite, type Editor, editorOf, type FeedWrite, type ListPage, type Model,
   type Msg, type Page, type Reader
 } from './model'
 import type { Feeds } from './queries'
@@ -18,27 +17,6 @@ import { Route } from './routes'
 import { applySettings } from './settings'
 
 type Step = Component.Step<Model, Msg, never>
-
-// A summary the list page showed already lists the categories in use.
-function usedCategories(feeds: Feeds | null): Categories {
-  return feeds ? { _tag: 'Loaded', names: visibleCategories(feeds) } : { _tag: 'Loading' }
-}
-
-// Feed forms load the categories in use, and the bulk panel every category.
-function fetchCategories(page: Page) {
-  const categories = categoriesOf(page)
-  return categories?._tag === 'Loading' ? [LoadCategories.make({ usedOnly: page._tag !== 'List' })] : []
-}
-
-// Only a feed form or an open bulk panel holds categories.
-function categoriesOf(page: Page) {
-  return page._tag === 'List' ? page.bulk?.categories ?? null : editorOf(page)?.categories ?? null
-}
-
-function withCategories(page: Page, categories: Categories): Page {
-  if (page._tag === 'List') return page.bulk ? { ...page, bulk: { ...page.bulk, categories } } : page
-  return withEditor(page, editor => ({ ...editor, categories }))
-}
 
 // Each with* helper changes its part of the page, or leaves another page alone.
 function withEditor(page: Page, change: (editor: Editor) => Editor): Page {
@@ -57,7 +35,7 @@ function withReader(page: Page, change: (reader: Reader) => Reader | null): Page
   return reader ? { ...page, reader } : page
 }
 
-function pageFor(route: Route, m?: Model, feeds: Feeds | null = null): Page {
+function pageFor(route: Route, m?: Model): Page {
   switch (route._tag) {
     case 'Home':
     case 'Tag': return { _tag: 'List', sortOpen: false, expanded: {}, bulk: null }
@@ -74,15 +52,15 @@ function pageFor(route: Route, m?: Model, feeds: Feeds | null = null): Page {
         url: add.url ?? '', title: add.title ?? '', feed: '', importance: add.importance ?? 0,
         category: add.tag === HOME_CATEGORY ? '' : add.tag ?? ''
       }
-      return { _tag: 'Add', editor: { draft, categories: usedCategories(feeds), emojiOpen: false } }
+      return { _tag: 'Add', editor: { draft, emojiOpen: false } }
     }
   }
 }
 
-function routeState(route: Route, m?: Model, feeds: Feeds | null = null) {
+function routeState(route: Route, m?: Model) {
   const save = m?.save ?? 'idle'
   return {
-    route, page: pageFor(route, m, feeds),
+    route, page: pageFor(route, m),
     save: save === 'idle' ? save : 'detached' as const
   }
 }
@@ -98,9 +76,9 @@ export function loadPage(m: Model) {
   const { page } = m
   switch (page._tag) {
     case 'Edit': return [LoadEdit.make({ id: page.id })]
-    case 'Add': return fetchCategories(page)
     case 'View': return [LoadReader.make({ id: page.reader.id })]
-    // The page's query loads the list.
+    // The page's queries load the rest.
+    case 'Add':
     case 'List':
     case 'Starred':
     case 'Settings': return []
@@ -159,14 +137,13 @@ function applyBulk($: Step, all: Feeds) {
 
 export const update = AppDef.update(($, msg) => {
   const m = $.model
-  // The summary as the list showed it, kept for a page that leaves the list.
+  // The feeds the bulk panel shows.
   const feeds = Option.getOrNull(AsyncResult.value($.queries.summary))?.all ?? null
   switch (msg._tag) {
     case 'Navigate': return $.run(Router.push(Route, msg.route).pipe(Command.asNoop))
     case 'RouteChanged': {
-      const next: Model = { ...m, ...routeState(msg.route, m, feeds) }
-      return $.set(next).run(Command.interrupt(LoadReader),
-        Command.interrupt(LoadEdit), Command.interrupt(LoadCategories), ...loadPage(next))
+      const next: Model = { ...m, ...routeState(msg.route, m) }
+      return $.set(next).run(Command.interrupt(LoadReader), Command.interrupt(LoadEdit), ...loadPage(next))
     }
     case 'Refresh': return $.run(ReloadLists.make())
     case 'ToggleSort': return $.evolve({ page: withList(m.page, list => ({ ...list, sortOpen: !list.sortOpen })) })
@@ -213,9 +190,7 @@ export const update = AppDef.update(($, msg) => {
       ? $.evolve({ page: { ...m.page, form: { _tag: 'Failed', error: msg.error } } }) : $
     case 'EditLoaded': {
       if (m.page._tag !== 'Edit' || m.page.form._tag !== 'Loading') return $
-      const editor = { draft: msg.draft, categories: usedCategories(feeds), emojiOpen: false }
-      const page: Page = { ...m.page, form: { _tag: 'Ready', editor } }
-      return $.evolve({ page }).run(...fetchCategories(page))
+      return $.evolve({ page: { ...m.page, form: { _tag: 'Ready', editor: { draft: msg.draft, emojiOpen: false } } } })
     }
     case 'ChangeDraft': {
       const { _tag, ...patch } = msg
@@ -243,27 +218,16 @@ export const update = AppDef.update(($, msg) => {
       if (msg._tag === 'SaveFailed') return $.set(next).run(Alert.make({ message: msg.message }))
       return $.set(next)
     }
-    case 'RetryCategories': {
-      if (categoriesOf(m.page)?._tag !== 'Failed') return $
-      const page = withCategories(m.page, { _tag: 'Loading' })
-      return $.evolve({ page }).run(...fetchCategories(page))
-    }
-    case 'CategoriesLoaded':
-    case 'CategoriesFailed': {
-      if (categoriesOf(m.page)?._tag !== 'Loading') return $
-      return $.evolve({ page: withCategories(m.page, msg._tag === 'CategoriesLoaded'
-        ? { _tag: 'Loaded', names: msg.names } : { _tag: 'Failed' }) })
-    }
+    case 'RetryCategories': return $.run(ReloadCategories.make({ every: m.page._tag === 'List' }))
     case 'OpenBulk': {
       if (m.page._tag !== 'List' || m.bulkBusy) return $
       const page: Page = { ...m.page, bulk: {
         category: msg.category, frequency: msg.frequency, selected: {}, operation: 'importance',
-        importance: msg.frequency, destination: '', message: '', categories: { _tag: 'Loading' }
+        importance: msg.frequency, destination: '', message: ''
       } }
-      return $.evolve({ page }).run(...fetchCategories(page))
+      return $.evolve({ page })
     }
     case 'CloseBulk': return $.evolve({ page: withList(m.page, list => ({ ...list, bulk: null })) })
-      .run(Command.interrupt(LoadCategories))
     case 'ChangeBulk': {
       const { _tag, ...patch } = msg
       return m.bulkBusy ? $ : $.evolve({ page: withList(m.page, list =>

@@ -6,24 +6,20 @@ import * as Command from 'effect/ui/Command'
 import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import { Tarang } from '../data/tarang'
 import { ArticleId, FeedId } from '../data/types'
-import { visibleCategories } from './categories'
 import { ArticleWrite, BulkWrite, FeedWrite, Msg } from './model'
-import { patchPosts, Starred, Summary } from './queries'
+import { Categories, patchPosts, Starred, Summary } from './queries'
 import { feedRoute, Route } from './routes'
 
-// The summary as last read, even if stale, or a fresh read when there is none.
-// A Command body may need only framework services, so the layer captures the query.
-const lastSummary = Effect.gen(function*() {
-  const summary = yield* Summary
-  return Summary.peek({}).pipe(
-    Effect.flatMap(result => Option.match(AsyncResult.value(result), { onSome: Effect.succeed, onNone: () => Summary.get({}) })),
-    Effect.provideService(Summary, summary)
-  )
-})
-
-/** Rereads both lists now, as on focus or Try again. */
+/** Rereads the lists now, as on focus or Try again. Only those shown refetch at once. */
 export class ReloadLists extends Command.Service<ReloadLists>()('ReloadLists', {
-  invalidates: () => [Summary, Starred]
+  invalidates: () => [Summary, Starred, Categories]
+}) {
+  static readonly layer = this.toLayer(() => Effect.void)
+}
+
+/** Retries the categories a page offers: every category for bulk moves, or those in use. */
+export class ReloadCategories extends Command.Service<ReloadCategories>()('ReloadCategories', {
+  args: { every: S.Boolean }, invalidates: ({ every }) => [every ? Categories : Summary]
 }) {
   static readonly layer = this.toLayer(() => Effect.void)
 }
@@ -79,22 +75,8 @@ export class LoadEdit extends Command.Service<LoadEdit>()('LoadEdit', {
   }))
 }
 
-export class LoadCategories extends Command.Service<LoadCategories>()('LoadCategories', {
-  args: { usedOnly: S.Boolean }, mode: 'switch', success: Msg
-}) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const api = yield* Tarang
-    const summary = yield* lastSummary
-    return ({ usedOnly }) => Effect.gen(function*() {
-      const names = usedOnly ? visibleCategories((yield* summary).all)
-        : (yield* api.listCategories()).map(category => category.name)
-      return Msg.CategoriesLoaded({ names })
-    }).pipe(Effect.catch(() => Effect.succeed(Msg.CategoriesFailed())))
-  }))
-}
-
 export class SaveFeed extends Command.Service<SaveFeed>()('SaveFeed', {
-  args: { write: FeedWrite }, success: Msg, invalidates: () => [Summary, Starred]
+  args: { write: FeedWrite }, success: Msg, invalidates: () => [Summary, Starred, Categories]
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
@@ -120,7 +102,7 @@ export class SaveFeed extends Command.Service<SaveFeed>()('SaveFeed', {
 }
 
 export class ApplyBulk extends Command.Service<ApplyBulk>()('ApplyBulk', {
-  args: { write: BulkWrite, ids: S.Array(FeedId) }, success: Msg, invalidates: () => [Summary, Starred]
+  args: { write: BulkWrite, ids: S.Array(FeedId) }, success: Msg, invalidates: () => [Summary, Starred, Categories]
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
@@ -149,6 +131,5 @@ export class ApplyBulk extends Command.Service<ApplyBulk>()('ApplyBulk', {
 }
 
 export const commands = Layer.mergeAll(
-  ReloadLists.layer, LoadReader.layer, WriteArticle.layer, LoadEdit.layer,
-  LoadCategories.layer, SaveFeed.layer, ApplyBulk.layer
+  ReloadLists.layer, ReloadCategories.layer, LoadReader.layer, WriteArticle.layer, LoadEdit.layer, SaveFeed.layer, ApplyBulk.layer
 )

@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect'
 import * as Component from 'effect/ui/Component'
 import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
-import { Importances, visibleCategories } from '../app/categories'
+import { type Categories, Importances, visibleCategories } from '../app/categories'
 import { type ListPage, Msg, type Model } from '../app/model'
 import type { Feeds, SummaryResult } from '../app/queries'
 import { categoryOf, categoryRoute, isList, Route } from '../app/routes'
@@ -265,7 +265,9 @@ function intro(h: Html.H<Msg>, m: Model, all: Feeds) {
 }
 
 // The last summary read, or none yet: a failed first read still shows the page and its alert.
-export function feedList(h: Html.H<Msg>, m: Model, list: ListPage, result: SummaryResult, summary: Summary) {
+export function feedList(
+  h: Html.H<Msg>, m: Model, list: ListPage, result: SummaryResult, summary: Summary, categories: Categories
+) {
   const { all, now } = summary
   const frequency = frequencyFor(m, all)
   const { feeds, frequencies, latest } = listData(m, all, frequency)
@@ -275,7 +277,7 @@ export function feedList(h: Html.H<Msg>, m: Model, list: ListPage, result: Summa
     h.div.class('follow-toolbar').children(
       sortMenu(h, m, list),
       importanceTabs(h, categoryOf(m.route), frequency, frequencies),
-      bulkFeeds(h, m, bulk, frequency, feeds)
+      bulkFeeds(h, m, bulk, frequency, feeds, categories)
     ),
     refreshAlert(h, result),
     feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => feedRow(h, m, list, bulk, feed, now)))

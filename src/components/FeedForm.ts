@@ -1,5 +1,5 @@
 import type * as Html from 'effect/ui/html/Html'
-import { categoryLoadError, importanceOf, Importances } from '../app/categories'
+import { type Categories, categoryLoadError, importanceOf, Importances } from '../app/categories'
 import { type Editor, type FormPage, Msg, type Model } from '../app/model'
 import { webp } from '../assets'
 import { HOME_CATEGORY } from '../data/tarang'
@@ -14,7 +14,7 @@ const emoji = [
   '❤️', '⭐', '🔥', '💡', '🧠', '📈', '🗺️', '🎵'
 ]
 
-function categoryField(h: Html.H<Msg>, m: Model, { draft: { category }, categories, emojiOpen }: Editor) {
+function categoryField(h: Html.H<Msg>, m: Model, { draft: { category }, emojiOpen }: Editor, categories: Categories) {
   const current = category.trim() || HOME_CATEGORY
   const button = h.button.attr('type', 'button').disabled(m.save !== 'idle')
   const names = categories._tag === 'Loaded' ? categories.names : []
@@ -44,7 +44,7 @@ function categoryField(h: Html.H<Msg>, m: Model, { draft: { category }, categori
   )
 }
 
-function fields(h: Html.H<Msg>, m: Model, adding: boolean, editor: Editor) {
+function fields(h: Html.H<Msg>, m: Model, adding: boolean, editor: Editor, categories: Categories) {
   const { draft } = editor
   const urlId = adding ? 'url' : 'website-url'
   return h.form.class('follow').on('submit', Msg.SubmitFeed()).children(
@@ -66,7 +66,7 @@ function fields(h: Html.H<Msg>, m: Model, adding: boolean, editor: Editor) {
           h.option(`${icon} ${name} — ${hint}`).attr('value', String(value)))),
       h.p("Only 'Real-time' follows will highlight the tab when there are updates.").class('note')
     ),
-    categoryField(h, m, editor),
+    categoryField(h, m, editor, categories),
     h.div(
       h.label('Title').attr('for', 'title').class('optional'),
       h.input.id('title').attr('type', 'text').value(draft.title)
@@ -83,19 +83,20 @@ function fields(h: Html.H<Msg>, m: Model, adding: boolean, editor: Editor) {
   )
 }
 
-export function feedForm(h: Html.H<Msg>, m: Model, page: FormPage) {
+// Offers the categories in use.
+export function feedForm(h: Html.H<Msg>, m: Model, page: FormPage, categories: Categories) {
   if (page._tag === 'Add') {
     return h.div.id('add-feed').key('add-feed').children(
       h.h2('Add a Follow'),
       h.p('What feed do you want to follow?'),
       h.p(h.em(discovery)).class('note'),
-      fields(h, m, true, page.editor)
+      fields(h, m, true, page.editor, categories)
     )
   }
   const { form } = page
   return h.div.id('edit-feed').key(`edit-feed-${page.id}`).children(
     h.h2('Edit a Follow'),
-    form._tag === 'Ready' ? h.div(h.p('Subscription URL: ', h.code(form.editor.draft.feed)), fields(h, m, false, form.editor))
+    form._tag === 'Ready' ? h.div(h.p('Subscription URL: ', h.code(form.editor.draft.feed)), fields(h, m, false, form.editor, categories))
       : form._tag === 'Failed' ? h.div(
         h.p(form.error).attr('role', 'alert'),
         h.button('Try again').on('click', Msg.RetryEdit())

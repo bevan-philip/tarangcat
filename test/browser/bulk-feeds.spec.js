@@ -178,13 +178,17 @@ test('navigation clears the panel but lets the whole submitted batch finish', as
 
 test('retrying categories in bulk edit reloads every category, not only those in use', async ({ page }) => {
   await setup(page)
-  await page.getByRole('button', { name: 'Manage feeds' }).click()
   let fail = true
   const requests = []
   await page.route('**/tarang/v1/category', route => {
     requests.push(route.request().url().split('/tarang/v1/')[1])
     return route.fulfill(fail ? { status: 503 } : { json: [{ pk: 9, name: 'Unused' }] })
   })
+  // A failed reread keeps categories already loaded, so start without any.
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Manage feeds' })).toBeEnabled()
+  // The panel setup opened may have read categories through this route.
+  requests.length = 0
   page.on('request', req => { if (req.url().endsWith('/tarang/v1/summary')) requests.push('summary') })
   await page.getByRole('button', { name: 'Manage feeds' }).click()
   await page.getByLabel('Action', { exact: true }).selectOption('category')
@@ -194,4 +198,21 @@ test('retrying categories in bulk edit reloads every category, not only those in
   await expect(page.locator('#bulk-categories option')).toHaveCount(1)
   await expect(page.locator('#bulk-categories option')).toHaveAttribute('value', 'Unused')
   expect(requests).toEqual(['category', 'category'])
+})
+
+test('a failed category reread keeps offering the categories already loaded', async ({ page }) => {
+  await setup(page)
+  await page.getByLabel('Action', { exact: true }).selectOption('category')
+  await expect(page.locator('#bulk-categories option')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Manage feeds' }).click()
+  let rereads = 0
+  await page.route('**/tarang/v1/category', route => {
+    rereads++
+    return route.fulfill({ status: 503 })
+  })
+  await page.getByRole('button', { name: 'Manage feeds' }).click()
+  await page.getByLabel('Action', { exact: true }).selectOption('category')
+  await expect.poll(() => rereads).toBe(1)
+  await expect(page.locator('#bulk-categories option')).toHaveCount(3)
+  await expect(page.getByText('Categories could not be loaded')).toHaveCount(0)
 })

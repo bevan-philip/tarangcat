@@ -9,17 +9,12 @@ export const Draft = S.Struct({
 })
 const Operation = S.Literals(['importance', 'category', 'delete'])
 const Selection = S.Record(FeedId, S.Boolean)
-const Names = S.Array(S.String)
-const Categories = S.TaggedUnion({ Loading: {}, Failed: {}, Loaded: { names: Names } })
-export type Categories = typeof Categories.Type
 // What a bulk run does to each selected feed.
 export const BulkWrite = S.TaggedUnion({ Delete: {}, Move: { category: S.String }, SetImportance: { importance: Importance } })
 export type BulkWrite = typeof BulkWrite.Type
-// The bulk panel offers every category.
 export const Bulk = S.Struct({
   category: S.String, frequency: Importance, selected: Selection,
-  operation: Operation, importance: Importance, destination: S.String, message: S.String,
-  categories: Categories
+  operation: Operation, importance: Importance, destination: S.String, message: S.String
 })
 export type Bulk = typeof Bulk.Type
 // The two article writes. Marking as read never clears the flag.
@@ -40,8 +35,8 @@ export type Reader = typeof Reader.Type
 // the save is detached: it still blocks other saves, but its result no longer
 // navigates.
 const Save = S.Literals(['idle', 'saving', 'detached'])
-// A feed form with its draft. It offers the categories in use.
-const Editor = S.Struct({ draft: Draft, categories: Categories, emojiOpen: S.Boolean })
+// A feed form with its draft.
+const Editor = S.Struct({ draft: Draft, emojiOpen: S.Boolean })
 export type Editor = typeof Editor.Type
 // Only an existing feed can be edited or deleted. Delete keeps the draft for its confirmation.
 export const FeedWrite = S.TaggedUnion({
@@ -95,7 +90,7 @@ export const Msg = UiSchema.TaggedEnum({
   },
   ToggleEmoji: {}, PickEmoji: { value: S.String }, SubmitFeed: {}, DeleteFeed: {},
   FeedSaved: { route: Route }, SaveCancelled: {}, SaveFailed: { message: S.String },
-  RetryCategories: {}, CategoriesLoaded: { names: Names }, CategoriesFailed: {},
+  RetryCategories: {},
   OpenBulk: { category: S.String, frequency: Importance }, CloseBulk: {},
   ChangeBulk: {
     selected: S.optionalKey(Selection), destination: S.optionalKey(S.String),

@@ -5,7 +5,7 @@ import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { Msg, type Model } from '../app/model'
 import { Route } from '../app/routes'
-import type { Post } from '../data/types'
+import { ArticleId, type Post } from '../data/types'
 import { articleLabel, safeUrl } from './sanitization'
 
 export function starButton(h: Html.H<Msg>, m: Model, post: Post) {
@@ -19,7 +19,7 @@ export function starButton(h: Html.H<Msg>, m: Model, post: Post) {
     .children(post.isStarred ? '★' : '☆')
 }
 
-export function articleError(h: Html.H<Msg>, m: Model, id: string) {
+export function articleError(h: Html.H<Msg>, m: Model, id: ArticleId) {
   const write = m.articleErrors[id]
   return write && h.span.class('article-error').attr('role', 'alert').children(
     write._tag === 'MarkRead' ? 'Could not mark this article as read.' : 'Could not save this article’s star.', ' ',
@@ -36,8 +36,9 @@ export const articleEvents = Mount.makeStream('ArticleEvents', {}, (node: HTMLEl
       if (!(event.target instanceof Element)) return
       const link = event.target.closest<HTMLAnchorElement>('a[data-article]')
       if (!link) return
-      const { article: id, read } = link.dataset
-      if (!id) return
+      const { article, read } = link.dataset
+      if (!article) return
+      const id = ArticleId.make(article)
       if (event.type === 'auxclick') {
         if (event.button !== 1) return
       } else if (link.classList.contains('article-link')) {

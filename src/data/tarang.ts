@@ -7,7 +7,7 @@ import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Schema from 'effect/Schema'
 import {
-  type Follow, Importance, type Post, type StarredPost, type WireArticlePreview, type WireFeed,
+  ArticleId, FeedId, type Follow, Importance, type Post, type StarredPost, type WireArticlePreview, type WireFeed,
   WireArticle, WireArticleState, WireCategories, WireCreated, WireFeedDetail, WireStarred, WireSummary
 } from './types'
 
@@ -63,7 +63,7 @@ function toPost(article: typeof WireArticlePreview.Type): Post {
   const publishedAtSeconds = article.published_at ?? article.retrieved_at
   const publishedAt = new Date(publishedAtSeconds * 1000)
   return {
-    id: String(article.pk),
+    id: ArticleId.make(String(article.pk)),
     isRead: article.is_read === true,
     isStarred: article.is_starred === true,
     title: article.title?.trim() || '',
@@ -78,7 +78,7 @@ function toPost(article: typeof WireArticlePreview.Type): Post {
 
 function toFollow(feed: typeof WireFeed.Type) {
   return {
-    id: String(feed.pk),
+    id: FeedId.make(String(feed.pk)),
     url: feed.display_url || feed.url,
     feed: feed.url,
     title: feed.name,
@@ -139,14 +139,14 @@ export function makeTarang(request: typeof fetch) {
 
   const write = (path: string, init: RequestInit) => Effect.asVoid(send(path, init, 'empty'))
 
-  const fetchArticle = Effect.fn(function* (id: string) {
+  const fetchArticle = Effect.fn(function* (id: ArticleId) {
     const article = yield* json(WireArticle, `/tarang/v1/article/${encodeURIComponent(id)}`)
-    return { post: { ...toPost(article), content: article.content ?? '' }, feedId: String(article.feed) }
+    return { post: { ...toPost(article), content: article.content ?? '' }, feedId: FeedId.make(String(article.feed)) }
   })
 
   const fetchSummary = Effect.fn(function* () {
     const wire = yield* json(WireSummary, '/tarang/v1/summary')
-    const follows: Record<string, Follow> = {}
+    const follows: Record<FeedId, Follow> = {}
     const fallbacks: Effect.Effect<void>[] = []
     for (const feed of wire.feeds) {
       const follow = toFollow(feed)
@@ -166,7 +166,7 @@ export function makeTarang(request: typeof fetch) {
     return follows
   })
 
-  const updateArticleState = (id: string, flags: { is_read?: boolean, is_starred?: boolean }) =>
+  const updateArticleState = (id: ArticleId, flags: { is_read?: boolean, is_starred?: boolean }) =>
     json(WireArticleState, `/tarang/v1/article/${encodeURIComponent(id)}`, jsonBody('PATCH', flags))
 
   const fetchStarred = Effect.fn(function* () {
@@ -178,7 +178,7 @@ export function makeTarang(request: typeof fetch) {
 
   const listCategories = () => json(WireCategories, '/tarang/v1/category')
 
-  const fetchFollow = Effect.fn(function* (id: string): Effect.fn.Return<Follow, ApiError> {
+  const fetchFollow = Effect.fn(function* (id: FeedId): Effect.fn.Return<Follow, ApiError> {
     const { feed } = yield* json(WireFeedDetail, `/tarang/v1/feed/${encodeURIComponent(id)}`)
     const category = feed.category_id == null ? null
       : (yield* listCategories()).find(category => category.pk === feed.category_id) ?? null
@@ -209,10 +209,10 @@ export function makeTarang(request: typeof fetch) {
       refresh_interval: intervalForImportance(draft.importance ?? 0),
       category_id: categoryId
     }))
-    return String(created.id)
+    return FeedId.make(String(created.id))
   })
 
-  const editFollow = Effect.fn(function* (id: string, draft: FollowDraft) {
+  const editFollow = Effect.fn(function* (id: FeedId, draft: FollowDraft) {
     // Leave a blank title alone. A blank website URL, in contrast, clears it.
     const title = draft.title?.trim()
     const categoryId = yield* categoryIdForName(draft.category)
@@ -224,14 +224,14 @@ export function makeTarang(request: typeof fetch) {
     }))
   })
 
-  const removeFollow = (id: string) => write(`/tarang/v1/feed/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  const removeFollow = (id: FeedId) => write(`/tarang/v1/feed/${encodeURIComponent(id)}`, { method: 'DELETE' })
 
   // Resolve the category once, then PATCH only the requested field on each feed.
   const prepareFollowUpdate = Effect.fn(function* (change: FollowChange) {
     const body = 'category' in change
       ? { category_id: yield* categoryIdForName(change.category) }
       : { refresh_interval: intervalForImportance(change.importance) }
-    return (id: string) => write(`/tarang/v1/feed/${encodeURIComponent(id)}`, jsonBody('PATCH', body))
+    return (id: FeedId) => write(`/tarang/v1/feed/${encodeURIComponent(id)}`, jsonBody('PATCH', body))
   })
 
   return {

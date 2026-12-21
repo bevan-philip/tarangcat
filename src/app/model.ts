@@ -1,6 +1,6 @@
 import * as S from 'effect/Schema'
 import * as UiSchema from 'effect/ui/UiSchema'
-import { Follow, Importance, Post, StarredPost } from '../data/types'
+import { ArticleId, FeedId, Follow, Importance, Post, StarredPost } from '../data/types'
 import { Route } from './routes'
 import { Settings, SettingsChange } from './settings'
 
@@ -8,7 +8,7 @@ export const Draft = S.Struct({
   url: S.String, title: S.String, category: S.String, feed: S.String, importance: Importance
 })
 const Operation = S.Literals(['importance', 'category', 'delete'])
-const Selection = S.Record(S.String, S.Boolean)
+const Selection = S.Record(FeedId, S.Boolean)
 const Names = S.Array(S.String)
 const Categories = S.TaggedUnion({ Loading: {}, Failed: {}, Loaded: { names: Names } })
 export type Categories = typeof Categories.Type
@@ -34,7 +34,7 @@ const ReaderState = S.TaggedUnion({
   Failed: { error: S.String },
   Loaded: { post: Post, title: S.String }
 })
-const Reader = S.Struct({ id: S.String, back: S.NullOr(Route), state: ReaderState })
+const Reader = S.Struct({ id: ArticleId, back: S.NullOr(Route), state: ReaderState })
 export type Reader = typeof Reader.Type
 // A save outlives the form that started it. Once that form's route is left,
 // the save is detached: it still blocks other saves and refreshes, but its
@@ -45,13 +45,13 @@ const Editor = S.Struct({ draft: Draft, categories: Categories, emojiOpen: S.Boo
 export type Editor = typeof Editor.Type
 // Only an existing feed can be edited or deleted. Delete keeps the draft for its confirmation.
 export const FeedWrite = S.TaggedUnion({
-  Add: { draft: Draft }, Edit: { id: S.String, draft: Draft }, Delete: { id: S.String, draft: Draft }
+  Add: { draft: Draft }, Edit: { id: FeedId, draft: Draft }, Delete: { id: FeedId, draft: Draft }
 })
 export type FeedWrite = typeof FeedWrite.Type
 // A retry may wait for outstanding writes before it runs, so it stays visible
 // until a refresh settles.
 const RefreshState = S.Literals(['ok', 'failed', 'retrying'])
-const Feeds = S.Record(S.String, Follow)
+const Feeds = S.Record(FeedId, Follow)
 const Starred = S.Array(StarredPost)
 // The state of the current route's page, reset on every route change. Home and
 // Tag share List. Add starts with a prefilled draft. Edit loads its draft first.
@@ -61,7 +61,7 @@ const Page = S.TaggedUnion({
   Settings: {},
   View: { reader: Reader },
   Add: { editor: Editor },
-  Edit: { id: S.String, form: S.TaggedUnion({ Loading: {}, Failed: { error: S.String }, Ready: { editor: Editor } }) }
+  Edit: { id: FeedId, form: S.TaggedUnion({ Loading: {}, Failed: { error: S.String }, Ready: { editor: Editor } }) }
 })
 export type Page = typeof Page.Type
 export type ListPage = Extract<Page, { _tag: 'List' }>
@@ -69,9 +69,9 @@ export type FormPage = Extract<Page, { _tag: 'Add' | 'Edit' }>
 export const Model = S.Struct({
   route: Route, page: Page, settings: Settings, now: S.Number,
   all: Feeds, summaryLoaded: S.Boolean, starred: S.NullOr(Starred), refreshState: RefreshState,
-  articlePending: S.Record(S.String, S.Number),
+  articlePending: S.Record(ArticleId, S.Number),
   // The failed write, by article ID. Try again repeats it.
-  articleErrors: S.Record(S.String, ArticleWrite),
+  articleErrors: S.Record(ArticleId, ArticleWrite),
   save: Save,
   // bulkBusy outlives the panel, which cannot reopen until the run finishes.
   // An open panel is therefore pending exactly when bulkBusy is set.
@@ -89,11 +89,11 @@ export const Msg = UiSchema.TaggedEnum({
   Navigate: { route: Route }, RouteChanged: { route: Route },
   Refresh: {}, SummaryLoaded: { all: Feeds, now: S.Number }, StarredLoaded: { posts: Starred }, RefreshFailed: {},
   // The sort menu toggles its choices. The reader's selects always set them.
-  Setting: { change: SettingsChange }, ReaderSetting: { change: SettingsChange }, ToggleSort: {}, ToggleFeed: { id: S.String },
+  Setting: { change: SettingsChange }, ReaderSetting: { change: SettingsChange }, ToggleSort: {}, ToggleFeed: { id: FeedId },
   RetryReader: {},
   ReaderLoaded: { post: Post, title: S.String, back: Route }, ReaderFailed: { error: S.String },
-  WriteArticle: { id: S.String, write: ArticleWrite },
-  ArticleSaved: { id: S.String, result: Confirmed }, ArticleFailed: { id: S.String, write: ArticleWrite },
+  WriteArticle: { id: ArticleId, write: ArticleWrite },
+  ArticleSaved: { id: ArticleId, result: Confirmed }, ArticleFailed: { id: ArticleId, write: ArticleWrite },
   RetryEdit: {}, EditLoaded: { draft: Draft }, EditFailed: { error: S.String },
   ChangeDraft: {
     url: S.optionalKey(S.String), title: S.optionalKey(S.String), category: S.optionalKey(S.String),
@@ -108,6 +108,6 @@ export const Msg = UiSchema.TaggedEnum({
     operation: S.optionalKey(Operation), importance: S.optionalKey(Importance)
   },
   ApplyBulk: {}, BulkCancelled: {},
-  BulkFinished: { write: BulkWrite, succeeded: Names, failed: Names, message: S.String }
+  BulkFinished: { write: BulkWrite, succeeded: S.Array(FeedId), failed: S.Array(FeedId), message: S.String }
 })
 export type Msg = typeof Msg.Type

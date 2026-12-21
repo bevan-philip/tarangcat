@@ -2,7 +2,7 @@ import * as Command from 'effect/ui/Command'
 import * as Router from 'effect/ui/Router'
 import type * as Component from 'effect/ui/Component'
 import { HOME_CATEGORY } from '../data/tarang'
-import type { Post } from '../data/types'
+import type { ArticleId, Post } from '../data/types'
 import { Alert, SaveSettings } from './browser'
 import { visibleCategories } from './categories'
 import { ApplyBulk, LoadCategories, LoadEdit, LoadReader, Refresh, SaveFeed, WriteArticle } from './commands'
@@ -110,7 +110,7 @@ export function loadPage(m: Model) {
   }
 }
 
-function writeArticle($: Step, id: string, write: ArticleWrite) {
+function writeArticle($: Step, id: ArticleId, write: ArticleWrite) {
   const { articlePending, articleErrors } = $.model
   const errors = { ...articleErrors }
   delete errors[id]
@@ -156,10 +156,8 @@ function applyBulk($: Step) {
   const { page, bulkBusy, all } = $.model
   if (page._tag !== 'List' || !page.bulk || bulkBusy) return $
   const { bulk } = page
-  const ids = Object.keys(bulk.selected).filter(id => {
-    const feed = all[id]
-    return bulk.selected[id] && feed && (feed.category || HOME_CATEGORY) === bulk.category && feed.importance === bulk.frequency
-  })
+  const ids = Object.values(all).filter(feed => bulk.selected[feed.id] &&
+    (feed.category || HOME_CATEGORY) === bulk.category && feed.importance === bulk.frequency).map(feed => feed.id)
   if (!ids.length) return $
   return $.evolve({ bulkBusy: true, page: { ...page, bulk: { ...bulk, message: '' } } })
     .run(Command.interrupt(Refresh), ApplyBulk.make({ write: bulkWrite(bulk), ids }))

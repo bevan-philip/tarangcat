@@ -53,13 +53,19 @@ export const WireFeedDetail = Schema.Struct({
   feed: Schema.Struct({ ...feed, category_id: Schema.NullOr(Schema.Int) })
 })
 
+// Tarang's integer primary keys, as strings. The brands keep feed and article IDs apart.
+export const FeedId = Schema.String.pipe(Schema.brand('FeedId'))
+export type FeedId = typeof FeedId.Type
+export const ArticleId = Schema.String.pipe(Schema.brand('ArticleId'))
+export type ArticleId = typeof ArticleId.Type
+
 /** Fraidycat's five follow tiers, from real-time to rarely. Ascending. */
 export const Importance = Schema.Literals([0, 1, 7, 30, 365])
 export type Importance = typeof Importance.Type
 
 /** Client model: IDs are strings and dates are ready for comparison and display. */
 export const Post = Schema.Struct({
-  id: Schema.String,
+  id: ArticleId,
   isRead: Schema.Boolean,
   isStarred: Schema.Boolean,
   title: Schema.String,
@@ -75,7 +81,7 @@ export const StarredPost = Schema.Struct({ ...Post.fields, feedTitle: Schema.Str
 export type StarredPost = typeof StarredPost.Type
 
 export const Follow = Schema.Struct({
-  id: Schema.String,
+  id: FeedId,
   /** Human-facing website URL; falls back to the subscription URL (`feed`). */
   url: Schema.String,
   feed: Schema.String,

@@ -4,7 +4,7 @@ import * as Layer from 'effect/Layer'
 import * as S from 'effect/Schema'
 import * as Command from 'effect/ui/Command'
 import { Tarang } from '../data/tarang'
-import { Follow } from '../data/types'
+import { ArticleId, FeedId, Follow } from '../data/types'
 import { visibleCategories } from './categories'
 import { ArticleWrite, BulkWrite, FeedWrite, Msg } from './model'
 import { feedRoute, Route } from './routes'
@@ -25,7 +25,7 @@ export class Refresh extends Command.Service<Refresh>()('Refresh', {
 }
 
 export class LoadReader extends Command.Service<LoadReader>()('LoadReader', {
-  args: { id: S.String, all: S.Record(S.String, Follow) }, mode: 'switch', success: Msg
+  args: { id: ArticleId, all: S.Record(FeedId, Follow) }, mode: 'switch', success: Msg
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
@@ -41,7 +41,7 @@ export class LoadReader extends Command.Service<LoadReader>()('LoadReader', {
 }
 
 export class WriteArticle extends Command.Service<WriteArticle>()('WriteArticle', {
-  args: { id: S.String, write: ArticleWrite }, mode: 'queue', group: ['id'], success: Msg
+  args: { id: ArticleId, write: ArticleWrite }, mode: 'queue', group: ['id'], success: Msg
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
@@ -55,7 +55,7 @@ export class WriteArticle extends Command.Service<WriteArticle>()('WriteArticle'
 }
 
 export class LoadEdit extends Command.Service<LoadEdit>()('LoadEdit', {
-  args: { id: S.String }, mode: 'switch', success: Msg
+  args: { id: FeedId }, mode: 'switch', success: Msg
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
@@ -108,7 +108,7 @@ export class SaveFeed extends Command.Service<SaveFeed>()('SaveFeed', {
 }
 
 export class ApplyBulk extends Command.Service<ApplyBulk>()('ApplyBulk', {
-  args: { write: BulkWrite, ids: S.Array(S.String) }, success: Msg
+  args: { write: BulkWrite, ids: S.Array(FeedId) }, success: Msg
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
@@ -120,7 +120,7 @@ export class ApplyBulk extends Command.Service<ApplyBulk>()('ApplyBulk', {
       const apply = write._tag === 'Delete' ? api.removeFollow : yield* api.prepareFollowUpdate(
         write._tag === 'Move' ? { category: write.category } : { importance: write.importance })
       // One request at a time, with independent failures. Only failed rows remain selected.
-      const succeeded: string[] = [], failed: string[] = []
+      const succeeded: FeedId[] = [], failed: FeedId[] = []
       for (const id of ids) {
         const ok = yield* Effect.isSuccess(apply(id))
         if (ok) succeeded.push(id)

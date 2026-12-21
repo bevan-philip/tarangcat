@@ -9,7 +9,7 @@ import { categoryOf, categoryRoute, isList, Route } from '../app/routes'
 import type { Settings, SettingsChange } from '../app/settings'
 import { images, svg } from '../assets'
 import { HOME_CATEGORY } from '../data/tarang'
-import { Importance, type Follow, type Post } from '../data/types'
+import { type FeedId, Importance, type Follow, type Post } from '../data/types'
 import { articleError, articleEvents, articleLink, refreshAlert, starButton } from '../reader/Controls'
 import { articleLabel } from '../reader/sanitization'
 import { bulkFeeds, feedSelection } from './BulkFeeds'
@@ -210,7 +210,7 @@ const fallbackIcons = Mount.make('FallbackIcons', {}, (list: HTMLOListElement) =
   ).pipe(Effect.as(Component.noop))
 })
 
-function collapse(h: Html.H<Msg>, id: string, expanded: boolean) {
+function collapse(h: Html.H<Msg>, id: FeedId, expanded: boolean) {
   const attrs = { width: '16', height: '16', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' }
   return h.a.class('collapse').attrs({ href: '#', 'aria-label': 'Toggle posts', 'aria-expanded': `${expanded}` })
     .on('click', Msg.ToggleFeed({ id }), { preventDefault: true }).children(

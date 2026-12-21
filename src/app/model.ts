@@ -16,11 +16,15 @@ export const Bulk = S.Struct({
 })
 export const Flags = S.Struct({ is_read: S.optionalKey(S.Boolean), is_starred: S.optionalKey(S.Boolean) })
 const Confirmed = S.Struct({ is_read: S.Boolean, is_starred: S.Boolean })
-const Reader = S.Struct({
-  id: S.String, post: S.NullOr(Post), title: S.String, back: S.NullOr(Route), error: S.NullOr(S.String),
-  // Only needed while a GET can race a PATCH for the same open article.
-  confirmed: S.NullOr(Confirmed)
+const ReaderState = S.TaggedUnion({
+  // A PATCH can settle while the GET for the same article is in flight. Its
+  // confirmed flags win over the GET's. A retry after a failure starts a new GET
+  // that already sees every settled PATCH, so Failed carries none.
+  Loading: { confirmed: S.NullOr(Confirmed) },
+  Failed: { error: S.String },
+  Loaded: { post: Post, title: S.String }
 })
+const Reader = S.Struct({ id: S.String, back: S.NullOr(Route), state: ReaderState })
 const Feeds = S.Record(S.String, Follow)
 const Starred = S.Array(StarredPost)
 const Names = S.Array(S.String)

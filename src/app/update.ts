@@ -25,7 +25,7 @@ function routeState(route: Route, previous?: Route) {
   return {
     route, refreshError: null, sortOpen: false, expanded: {},
     reader: route._tag === 'View' ? {
-      id: route.params.id, post: null, title: '', error: null, back, confirmed: null
+      id: route.params.id, back, state: { _tag: 'Loading', confirmed: null } as const
     } : null,
     draft: add ? {
       url: add.url ?? '', title: add.title ?? '', feed: '', importance: add.importance ?? 0,
@@ -76,7 +76,9 @@ function settleArticle(m: Model, msg: Extract<Msg, { _tag: 'ArticleSaved' | 'Art
     { ...post, isRead: result.is_read, isStarred: result.is_starred }
   let { reader, all } = m
   if (reader?.id === id) {
-    reader = reader.post ? { ...reader, post: apply(reader.post) } : { ...reader, confirmed: result }
+    const { state } = reader
+    if (state._tag === 'Loaded') reader = { ...reader, state: { ...state, post: apply(state.post) } }
+    else if (state._tag === 'Loading') reader = { ...reader, state: { ...state, confirmed: result } }
   }
   const source = Object.values(all).find(feed => feed.posts.some(post => post.id === id))
   if (source) all = { ...all, [source.id]: { ...source, posts: source.posts.map(apply) } }
@@ -123,14 +125,15 @@ export function update($: Step, msg: Msg) {
       return $.evolve({ settings, sortOpen: false, expanded: msg.name === 'mode-expand' ? {} : m.expanded })
         .run(SaveSettings.make({ settings }))
     }
-    case 'RetryReader': return m.reader
-      ? $.evolve({ reader: { ...m.reader, error: null, confirmed: null } }).run(...loadPage(m)) : $
-    case 'ReaderFailed': return m.reader ? $.evolve({ reader: { ...m.reader, error: msg.error } }) : $
+    case 'RetryReader': return m.reader?.state._tag === 'Failed'
+      ? $.evolve({ reader: { ...m.reader, state: { _tag: 'Loading', confirmed: null } } }).run(...loadPage(m)) : $
+    case 'ReaderFailed': return m.reader?.state._tag === 'Loading'
+      ? $.evolve({ reader: { ...m.reader, state: { _tag: 'Failed', error: msg.error } } }) : $
     case 'ReaderLoaded': {
-      if (!m.reader) return $
-      const { confirmed, back } = m.reader
+      if (m.reader?.state._tag !== 'Loading') return $
+      const { back, state: { confirmed } } = m.reader
       const post = confirmed ? { ...msg.post, isRead: confirmed.is_read, isStarred: confirmed.is_starred } : msg.post
-      const next = $.evolve({ reader: { ...m.reader, post, title: msg.title, back: back || msg.back, confirmed: null } })
+      const next = $.evolve({ reader: { ...m.reader, back: back || msg.back, state: { _tag: 'Loaded', post, title: msg.title } } })
       return post.isRead ? next : writeArticle(next, post.id, { is_read: true })
     }
     case 'WriteArticle': return writeArticle($, msg.id, msg.flags)

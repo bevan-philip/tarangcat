@@ -62,11 +62,12 @@ export function reader(h: Html.H<Msg>, m: Model) {
   const current = m.reader
   const id = current?.id
   const back = current?.back ?? Route.Home()
+  const state = current?.state ?? { _tag: 'Loading', confirmed: null } as const
   const font = fonts.find(([key]) => key === m.settings['reader-font'])?.[0] ?? 'serif'
   const size = sizes.find(([key]) => key === m.settings['reader-size'])?.[0] ?? 'medium'
   const theme = themes.find(([key]) => key === m.settings['mode-theme'])?.[0] ?? 'auto'
   return h.main.key(`reader-${id}`).class('reader-shell', `reader-font-${font}`, `reader-size-${size}`)
-    .attr('data-loaded', current?.post ? id : '')
+    .attr('data-loaded', state._tag === 'Loaded' ? id : '')
     .on('keydown', ({ key, editable }) => key === 'Escape' && !editable ? Msg.Navigate({ route: back }) : undefined)
     .children(
       h.nav.class('reader-toolbar').attr('aria-label', 'Reader navigation').children(
@@ -77,10 +78,11 @@ export function reader(h: Html.H<Msg>, m: Model) {
           preference(h, 'Appearance', 'Reader appearance', 'mode-theme', themes, theme)
         )
       ),
-      current?.post ? loadedArticle(h, m, current.title, current.post) : h.div.class('reader-page').children(
-        h.h1.attr('tabindex', '-1').onMount(focusTitle()).children(current?.error ? 'Article unavailable' : 'Loading article…'),
-        h.p.attr('role', 'status').children(current?.error || 'Fetching cached content from Tarang.'),
-        current?.error && h.button.attr('type', 'button').on('click', Msg.RetryReader()).children('Try again')
+      state._tag === 'Loaded' ? loadedArticle(h, m, state.title, state.post) : h.div.class('reader-page').children(
+        h.h1.attr('tabindex', '-1').onMount(focusTitle())
+          .children(state._tag === 'Failed' ? 'Article unavailable' : 'Loading article…'),
+        h.p.attr('role', 'status').children(state._tag === 'Failed' ? state.error : 'Fetching cached content from Tarang.'),
+        state._tag === 'Failed' && h.button.attr('type', 'button').on('click', Msg.RetryReader()).children('Try again')
       )
     )
 }

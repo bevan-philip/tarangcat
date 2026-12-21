@@ -1,0 +1,83 @@
+import type * as Html from 'effect/ui/html/Html'
+import { Importances } from '../app/categories'
+import { Msg, type Model } from '../app/model'
+import type { Follow } from '../data/types'
+
+type Bulk = NonNullable<Model['bulk']>
+
+export function feedSelection(h: Html.H<Msg>, bulk: Bulk, feed: Follow) {
+  return h.input.class('feed-selection').attrs({ type: 'checkbox', 'aria-label': `Select ${feed.title || feed.url}` })
+    .checked(!!bulk.selected[feed.id]).disabled(bulk.pending)
+    .on('input', ({ checked }) => Msg.ChangeBulk({ selected: { ...bulk.selected, [feed.id]: checked } }))
+}
+
+function operationFields(h: Html.H<Msg>, m: Model, bulk: Bulk) {
+  return h.div.class('bulk-fields').children(
+    h.div.children(
+      h.label.attr('for', 'bulk-action').children('Action'),
+      h.select.id('bulk-action').value(bulk.operation)
+        .on('input', ({ value }) => {
+          if (value === 'importance' || value === 'category' || value === 'delete') {
+            return Msg.ChangeBulk({ operation: value })
+          }
+        })
+        .children(
+          h.option.attr('value', 'importance').children('Change importance'),
+          h.option.attr('value', 'category').children('Move to category'),
+          h.option.attr('value', 'delete').children('Delete feeds')
+        )
+    ),
+    bulk.operation === 'importance' && h.div.children(
+      h.label.attr('for', 'bulk-importance').children('Importance'),
+      h.select.id('bulk-importance').value(String(bulk.importance))
+        .on('input', ({ value }) => Msg.ChangeBulk({ importance: Number(value) }))
+        .children(Importances.map(([value, label, icon]) =>
+          h.option.attr('value', String(value)).children(`${icon} ${label}`)))
+    ),
+    bulk.operation === 'category' && h.div.children(
+      h.label.attr('for', 'bulk-destination').children('Destination category'),
+      h.input.id('bulk-destination').attrs({ type: 'text', list: 'bulk-categories', 'aria-describedby': 'bulk-category-help' })
+        .value(bulk.destination).on('input', ({ value }) => Msg.ChangeBulk({ destination: value })),
+      h.datalist.id('bulk-categories').children(m.categories?.map(name => h.option.attr('value', name)))
+    )
+  )
+}
+
+function bulkPanel(h: Html.H<Msg>, m: Model, bulk: Bulk, feeds: readonly Follow[]) {
+  const selected = feeds.filter(feed => bulk.selected[feed.id]).length
+  return h.div.id('bulk-panel').children(
+    h.fieldset.disabled(bulk.pending).children(
+      h.legend.children(`${selected} of ${feeds.length} selected`),
+      h.div.class('bulk-selection').children(
+        h.button.attr('type', 'button').on('click', () => Msg.ChangeBulk({
+          selected: Object.fromEntries(feeds.map(feed => [feed.id, true]))
+        })).children('Select all'),
+        h.button.attr('type', 'button').on('click', Msg.ChangeBulk({ selected: {} })).children('Clear selection')
+      ),
+      operationFields(h, m, bulk),
+      bulk.operation === 'category' && m.categoryError && h.p.attr('role', 'status').children(
+        m.categoryError, ' ', h.button.attr('type', 'button').on('click', Msg.RetryCategories()).children('Retry categories')
+      ),
+      h.button.attr('type', 'button').disabled(!selected).on('click', Msg.ApplyBulk()).children(
+        bulk.operation === 'delete' ? 'Delete selected feeds' : 'Apply to selected feeds'
+      )
+    ),
+    bulk.operation === 'category' && h.p.id('bulk-category-help').children(
+      h.small.children('Choose or type a category. Leave blank to move to Home.')
+    ),
+    h.p.attrs({ role: 'status', 'aria-live': 'polite' }).children(
+      bulk.pending ? `Updating ${selected} feeds…` : bulk.message
+    )
+  )
+}
+
+export function bulkFeeds(h: Html.H<Msg>, m: Model, bulk: Bulk | null, frequency: number, feeds: readonly Follow[]) {
+  const category = m.route.tag
+  return h.section.class('bulk-feeds').key(`bulk-${category}-${frequency}`).children(
+    h.button.attrs({ type: 'button', 'aria-expanded': `${!!bulk}`, 'aria-controls': 'bulk-panel' })
+      .disabled(!bulk && (m.bulkBusy || !feeds.length))
+      .on('click', bulk ? Msg.CloseBulk() : Msg.OpenBulk({ category, frequency }))
+      .children('Manage feeds'),
+    bulk && bulkPanel(h, m, bulk, feeds)
+  )
+}

@@ -323,11 +323,11 @@ test('late article responses cannot replace the current reader', async ({ page }
   await page.goto('/#!/view/1')
   await started
   await expect(page.getByRole('heading', { name: 'Loading article…' })).toBeVisible()
+  const cancelled = page.waitForEvent('requestfailed', req => req.url().endsWith('/tarang/v1/article/1'))
   await page.evaluate(() => { window.location.hash = '!/view/2' })
   await expect(page.getByRole('heading', { name: 'Article 2', exact: true })).toBeVisible()
-  const completed = page.waitForResponse('**/tarang/v1/article/1')
   release()
-  await completed
+  await cancelled
   await page.getByLabel('Reader text size').selectOption('large')
   await expect(page.getByRole('heading', { name: 'Article 2', exact: true })).toBeVisible()
 })
@@ -346,12 +346,12 @@ test('late feed responses cannot replace a newly opened edit form', async ({ pag
   })
   await page.goto('/#!/edit/41')
   await started
+  const cancelled = page.waitForEvent('requestfailed', req => req.url().endsWith('/tarang/v1/feed/41'))
   await page.evaluate(() => { window.location.hash = '!/edit/42' })
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Field notes')
   await page.getByLabel('Title', { exact: true }).fill('Unsaved change')
-  const completed = page.waitForResponse('**/tarang/v1/feed/41')
   release()
-  await completed
+  await cancelled
   await page.getByLabel('Category', { exact: true }).fill('New category')
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Unsaved change')
 })

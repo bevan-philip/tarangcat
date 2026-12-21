@@ -170,3 +170,23 @@ test('modifier and middle clicks mark articles read while keeping native externa
     await original.close()
   }
 })
+
+test('a pending write survives navigation without blocking a different article', async ({ page }) => {
+  const api = await mockApi(page)
+  // Both posts are in the saved list, only article 1 is in the summary.
+  api.posts[0].is_starred = true
+  let release
+  api.holdWrite = new Promise(resolve => { release = resolve })
+  await page.goto('/#!/starred')
+  await page.getByRole('button', { name: 'Unstar Article 99' }).click()
+  await expect.poll(() => api.writes.length).toBe(1)
+  api.holdWrite = null
+  await page.getByRole('button', { name: 'Unstar Article 1', exact: true }).click()
+  await expect.poll(() => api.posts[0].is_starred).toBe(false)
+  await page.getByTitle('Settings').click()
+  await expect(page.getByRole('heading', { name: 'tarangcat' })).toBeVisible()
+  release()
+  await expect.poll(() => api.posts[1].is_starred).toBe(false)
+  await page.goBack()
+  await expect(page.getByText('Star an article to keep it here.')).toBeVisible()
+})

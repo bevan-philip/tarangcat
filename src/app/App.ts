@@ -1,0 +1,57 @@
+import * as S from 'effect/Schema'
+import * as Html from 'effect/ui/html/Html'
+import { images, svg, webp } from '../assets'
+import { feedForm } from '../components/FeedForm'
+import { addLink, feedList } from '../components/FeedList'
+import { settings } from '../components/Settings'
+import { starred } from '../reader/Controls'
+import { reader } from '../reader/Reader'
+import { subscriptions } from './browser'
+import { Model, Msg, Settings } from './model'
+import { Route } from './routes'
+import { initialModel, loadPage, update } from './update'
+
+function page(h: Html.H<Msg>, m: Model) {
+  switch (m.route.page) {
+    case 'starred': return starred(h, m)
+    case 'settings': return settings(h, m)
+    case 'add':
+    case 'edit': return feedForm(h, m)
+    default: return feedList(h, m)
+  }
+}
+
+function view(h: Html.H<Msg>, m: Model) {
+  const theme = `theme--${m.settings['mode-theme'] || 'auto'}`
+  if (m.route.page === 'view') return h.div.class(theme, 'reader-mode').children(reader(h, m))
+  if (m.route.page === 'list' && !m.summaryLoaded && !m.refreshError) {
+    return h.div.id('scanner').children(
+      h.div.id('logo').children(h.img.attr('src', images.fc)),
+      h.div.id('loading').children(h.img.attrs({ src: webp.catspace, alt: '...' }), h.p('LOADING'))
+    )
+  }
+  return h.div.class(theme).children(h.article(
+    h.header(
+      h.div.id('menu').children(h.ul(
+        h.li(h.a.class('pink').attrs({ href: addLink(m), title: 'Add a Follow', accesskey: 'n' })
+          .children(h.img.attrs({ src: svg.add, width: '16' }))),
+        h.li(h.a.attrs({ href: '#!/starred', title: 'Starred articles', 'aria-label': 'Starred articles',
+          'aria-current': m.route.page === 'starred' ? 'page' : undefined }).children('☆')),
+        h.li(h.a.attrs({ href: '#!/settings', title: 'Settings' }).children(h.img.attrs({ src: svg.gear, width: '16' })))
+      )),
+      h.h1(h.a.attr('href', '#!/').children(h.img.attrs({ src: images.fc, alt: 'Fraidycat', title: 'Fraidycat' })))
+    ),
+    h.section(page(h, m)),
+    h.footer(h.p('\u00a0'))
+  ))
+}
+
+export const App = Html.component({
+  name: 'Tarangcat', props: S.Struct({ route: Route, settings: Settings }), model: Model, message: Msg
+}).make({
+  init: $ => {
+    const model = initialModel($.props.route, $.props.settings)
+    return $.set(model).run(...loadPage(model))
+  },
+  update, subscriptions, view
+})

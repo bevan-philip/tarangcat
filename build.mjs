@@ -89,7 +89,7 @@ async function buildStyles() {
 
 async function buildScript(assetManifest) {
   const result = await esbuild.build({
-    entryPoints: [join(here, 'src', 'main.js')],
+    entryPoints: [join(here, 'src', 'main.ts')],
     bundle: true,
     format: 'esm',
     conditions: [dev ? 'development' : 'production'],

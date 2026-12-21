@@ -158,3 +158,20 @@ test('selection is inline, hidden when toggled off, and cleared on frequency nav
   await expect(page.locator('#bulk-panel')).toHaveCount(0)
   await expect(page.locator('.feed-selection')).toHaveCount(0)
 })
+
+test('navigation clears the panel but lets the whole submitted batch finish', async ({ page }) => {
+  const { control, calls } = await setup(page)
+  await page.getByRole('button', { name: 'Select all', exact: true }).click()
+  await page.getByLabel('Importance', { exact: true }).selectOption('7')
+  let release
+  control.delay = new Promise(resolve => { release = resolve })
+  await page.getByRole('button', { name: 'Apply to selected feeds' }).click()
+  await expect.poll(() => calls.length).toBe(1)
+  await page.getByTitle('Settings').click()
+  await expect(page.getByRole('heading', { name: 'tarangcat' })).toBeVisible()
+  release()
+  await expect.poll(() => calls.map(call => call.id)).toEqual([1, 2])
+  await page.goBack()
+  await expect(page.locator('#imps .active')).toContainText('Occasional')
+  await expect(page.locator('#bulk-panel')).toHaveCount(0)
+})

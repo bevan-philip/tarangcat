@@ -8,6 +8,8 @@
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, sep } from 'node:path'
+import { promisify } from 'node:util'
+import zlib from 'node:zlib'
 
 const port = Number(process.argv[2] ?? 8080)
 const root = join(import.meta.dirname, 'dist')
@@ -20,6 +22,53 @@ const MIME = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.woff2': 'font/woff2'
+}
+
+// Text formats worth compressing; images and woff2 are already compressed.
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg'])
+
+// In preference order. zstd needs Node 22.15+; older runtimes fall back to Brotli.
+const ENCODERS = [
+  zlib.zstdCompress && {
+    name: 'zstd',
+    compress: promisify(zlib.zstdCompress),
+    options: { params: { [zlib.constants.ZSTD_c_compressionLevel]: 19 } }
+  },
+  {
+    name: 'br',
+    compress: promisify(zlib.brotliCompress),
+    options: {
+      params: {
+        [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY,
+        [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT
+      }
+    }
+  }
+].filter(Boolean)
+
+// Pick the first encoder the client accepts, honouring q=0 and `*`.
+function negotiate(header) {
+  const accepted = new Map()
+  for (const part of (header ?? '').split(',')) {
+    const [coding, ...params] = part.trim().toLowerCase().split(';')
+    if (!coding) continue
+    const q = params.map((p) => p.trim()).find((p) => p.startsWith('q='))
+    accepted.set(coding, q ? Number(q.slice(2)) : 1)
+  }
+  return ENCODERS.find(({ name }) => (accepted.get(name) ?? accepted.get('*') ?? 0) > 0)
+}
+
+// Compress each file once per encoding and revision; dist/ is small and mostly immutable.
+const compressed = new Map()
+function compressFile(filePath, info, contents, encoder) {
+  const key = `${encoder.name}:${filePath}`
+  const revision = `${info.mtimeMs}:${info.size}`
+  const cached = compressed.get(key)
+  if (cached?.revision === revision) return cached.body
+  const body = encoder.compress(contents, encoder.options)
+  compressed.set(key, { revision, body })
+  body.catch(() => compressed.delete(key))
+  return body
 }
 
 // Match src/app/routes.ts before decoding: a category may contain an encoded slash.
@@ -54,9 +103,20 @@ createServer(async (req, res) => {
   try {
     const info = await stat(filePath)
     if (!info.isFile()) throw new Error('not a file')
-    const contents = await readFile(filePath)
-    res.writeHead(200, { 'Content-Type': MIME[extname(filePath)] ?? 'application/octet-stream' })
-    res.end(contents)
+    const extension = extname(filePath)
+    const headers = { 'Content-Type': MIME[extension] ?? 'application/octet-stream' }
+    let body = await readFile(filePath)
+    if (COMPRESSIBLE.has(extension)) {
+      headers['Vary'] = 'Accept-Encoding'
+      const encoder = negotiate(req.headers['accept-encoding'])
+      if (encoder) {
+        body = await compressFile(filePath, info, body, encoder)
+        headers['Content-Encoding'] = encoder.name
+      }
+    }
+    headers['Content-Length'] = body.length
+    res.writeHead(200, headers)
+    res.end(body)
   } catch {
     res.writeHead(404).end('not found')
   }

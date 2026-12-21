@@ -31,11 +31,11 @@ From the repository root on the server, run:
 node serve.mjs 8080
 ```
 
-This serves `dist/` directly. Keep the process running with the host's service manager for unattended use. Open `http://rss-server:8080` from a tailnet device.
+This serves `dist/` directly, compressing HTML, JavaScript, CSS and SVG with zstd when the browser accepts it and Brotli otherwise. zstd needs Node 22.15 or later; older versions serve Brotli only. Each file is compressed once and kept in memory until it changes. Keep the process running with the host's service manager for unattended use. Open `http://rss-server:8080` from a tailnet device.
 
 The bundled server listens on all interfaces. Use the host firewall to restrict ports 8080 and 3000 to Tailscale traffic, and the tailnet access policy to restrict clients. Tarangcat has no login flow. The browser connects directly to Tarang on port 3000, so its CORS policy must permit the frontend origin `http://rss-server:8080`.
 
-Serve at the origin root: assets use absolute `/assets/`, `/fonts/`, and `/images/` paths. `serve.mjs` returns `index.html` for application routes so bookmarks and reloads work. If using another server, send `/`, `/settings`, `/starred`, `/add`, `/edit/:id`, `/view/:id` and `/tag/:tag` to that file. Preserve query strings and encoded slashes in category names. Do not rewrite `/tarang/v1/` or missing assets to HTML.
+Serve at the origin root: assets use absolute `/assets/`, `/fonts/`, and `/images/` paths. `serve.mjs` returns `index.html` for application routes so bookmarks and reloads work. If using another server, send `/`, `/settings`, `/starred`, `/add`, `/edit/:id`, `/view/:id` and `/tag/:tag` to that file. Preserve query strings and encoded slashes in category names. Do not rewrite `/tarang/v1/` or missing assets to HTML. Another server should also compress text assets and send `Vary: Accept-Encoding`. Tarang's API responses are compressed only if Tarang or a proxy in front of it does so.
 
 Update any add-feed bookmarklet to use `/add?url=` followed by the URL encoded with `encodeURIComponent`. Paths and query parameters reach the server, so consider omitting query strings from access logs.
 

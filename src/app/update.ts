@@ -5,8 +5,8 @@ import { HOME_CATEGORY } from '../data/tarang'
 import type { Post } from '../data/types'
 import { Alert, SaveSettings } from './browser'
 import { visibleCategories } from './categories'
-import { ApplyBulk, bulkChange, LoadCategories, LoadEdit, LoadReader, Refresh, SaveFeed, WriteArticle } from './commands'
-import type { ArticleWrite, Draft, FeedWrite, Model, Msg } from './model'
+import { ApplyBulk, LoadCategories, LoadEdit, LoadReader, Refresh, SaveFeed, WriteArticle } from './commands'
+import type { ArticleWrite, Bulk, BulkWrite, Draft, FeedWrite, Model, Msg } from './model'
 import { isList, Route } from './routes'
 import { applySettings } from './settings'
 
@@ -101,6 +101,14 @@ function settleArticle(m: Model, msg: Extract<Msg, { _tag: 'ArticleSaved' | 'Art
   return { ...m, articlePending, reader, all, starred }
 }
 
+function bulkWrite(bulk: typeof Bulk.Type): BulkWrite {
+  switch (bulk.operation) {
+    case 'delete': return { _tag: 'Delete' }
+    case 'category': return { _tag: 'Move', category: bulk.destination.trim() || HOME_CATEGORY }
+    case 'importance': return { _tag: 'SetImportance', importance: bulk.importance }
+  }
+}
+
 function applyBulk($: Step) {
   const { bulk, bulkBusy, all } = $.model
   if (!bulk || bulkBusy) return $
@@ -110,7 +118,7 @@ function applyBulk($: Step) {
   })
   if (!ids.length) return $
   return $.evolve({ bulkBusy: true, bulk: { ...bulk, message: '' } })
-    .run(Command.interrupt(Refresh), ApplyBulk.make({ bulk, ids }))
+    .run(Command.interrupt(Refresh), ApplyBulk.make({ write: bulkWrite(bulk), ids }))
 }
 
 export function update($: Step, msg: Msg) {
@@ -211,9 +219,12 @@ export function update($: Step, msg: Msg) {
     }
     case 'BulkFinished': {
       const all = { ...m.all }
+      const { write } = msg
       for (const id of msg.succeeded) {
-        if (msg.bulk.operation === 'delete') delete all[id]
-        else if (all[id]) all[id] = { ...all[id], ...bulkChange(msg.bulk) }
+        const feed = all[id]
+        if (write._tag === 'Delete') delete all[id]
+        else if (feed) all[id] = write._tag === 'Move'
+          ? { ...feed, category: write.category } : { ...feed, importance: write.importance }
       }
       const selected = Object.fromEntries(msg.failed.map(id => [id, true]))
       const bulk = m.bulk && { ...m.bulk, message: msg.message, selected }

@@ -3,10 +3,10 @@ import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as S from 'effect/Schema'
 import * as Command from 'effect/ui/Command'
-import { type FollowChange, HOME_CATEGORY, Tarang } from '../data/tarang'
+import { Tarang } from '../data/tarang'
 import { Follow } from '../data/types'
 import { visibleCategories } from './categories'
-import { ArticleWrite, Bulk, FeedWrite, Msg } from './model'
+import { ArticleWrite, BulkWrite, FeedWrite, Msg } from './model'
 import { feedRoute, Route } from './routes'
 
 // Only reads switch on navigation. All writes belong to the root component,
@@ -107,35 +107,30 @@ export class SaveFeed extends Command.Service<SaveFeed>()('SaveFeed', {
   }))
 }
 
-export function bulkChange(bulk: typeof Bulk.Type): FollowChange {
-  return bulk.operation === 'category'
-    ? { category: bulk.destination.trim() || HOME_CATEGORY }
-    : { importance: bulk.importance }
-}
-
 export class ApplyBulk extends Command.Service<ApplyBulk>()('ApplyBulk', {
-  args: { bulk: Bulk, ids: S.Array(S.String) }, success: Msg
+  args: { write: BulkWrite, ids: S.Array(S.String) }, success: Msg
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
-    return ({ bulk, ids }) => Effect.gen(function*() {
-      const remove = bulk.operation === 'delete'
+    return ({ write, ids }) => Effect.gen(function*() {
+      const remove = write._tag === 'Delete'
       if (remove && !window.confirm(`Delete ${ids.length} selected feed${ids.length === 1 ? '' : 's'} and their cached articles? This cannot be undone.`)) {
         return Msg.BulkCancelled()
       }
-      const write = remove ? api.removeFollow : yield* api.prepareFollowUpdate(bulkChange(bulk))
+      const apply = write._tag === 'Delete' ? api.removeFollow : yield* api.prepareFollowUpdate(
+        write._tag === 'Move' ? { category: write.category } : { importance: write.importance })
       // One request at a time, with independent failures. Only failed rows remain selected.
       const succeeded: string[] = [], failed: string[] = []
       for (const id of ids) {
-        const ok = yield* Effect.isSuccess(write(id))
+        const ok = yield* Effect.isSuccess(apply(id))
         if (ok) succeeded.push(id)
         else failed.push(id)
       }
       const message = `${succeeded.length} of ${ids.length} feeds updated.` +
         (failed.length ? ' Failed feeds remain selected. Try again.' : '')
-      return Msg.BulkFinished({ bulk, succeeded, failed, message })
+      return Msg.BulkFinished({ write, succeeded, failed, message })
     }).pipe(Effect.catch(() => Effect.succeed(Msg.BulkFinished({
-      bulk, succeeded: [], failed: ids,
+      write, succeeded: [], failed: ids,
       message: 'Could not prepare this update. Your selection is unchanged. Try again.'
     }))))
   }))

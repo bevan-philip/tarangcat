@@ -9,6 +9,9 @@ export const Draft = S.Struct({
 })
 const Operation = S.Literals(['importance', 'category', 'delete'])
 const Selection = S.Record(S.String, S.Boolean)
+// What a bulk run does to each selected feed.
+export const BulkWrite = S.TaggedUnion({ Delete: {}, Move: { category: S.String }, SetImportance: { importance: Importance } })
+export type BulkWrite = typeof BulkWrite.Type
 export const Bulk = S.Struct({
   category: S.String, frequency: Importance, selected: Selection,
   operation: Operation, importance: Importance, destination: S.String, message: S.String
@@ -86,6 +89,6 @@ export const Msg = UiSchema.TaggedEnum({
     operation: S.optionalKey(Operation), importance: S.optionalKey(Importance)
   },
   ApplyBulk: {}, BulkCancelled: {},
-  BulkFinished: { bulk: Bulk, succeeded: Names, failed: Names, message: S.String }
+  BulkFinished: { write: BulkWrite, succeeded: Names, failed: Names, message: S.String }
 })
 export type Msg = typeof Msg.Type

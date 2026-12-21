@@ -188,7 +188,6 @@ test('fetchSummary converts previews without full content or GUIDs', async () =>
   }] }))
   const follows = await run(api => api.fetchSummary())
   const [full, empty] = follows['42'].posts
-  assert.equal(follows['42'].fetchesContent, true)
   assert.equal(full.content, '')
   assert.equal(full.summary, '<p>Summary</p>')
   assert.equal(full.title, '')

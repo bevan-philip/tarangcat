@@ -82,10 +82,7 @@ function toFollow(feed: typeof WireFeed.Type) {
     title: feed.name,
     ...(feed.category ? { category: feed.category.name } : {}),
     importance: importanceForInterval(feed.refresh_interval),
-    fetchesContent: true,
-    posts: feed.articles.map(toPost),
-    // Tarang does not yet provide per-day activity for sparklines.
-    activity: []
+    posts: feed.articles.map(toPost)
   } satisfies Follow
 }
 

@@ -88,8 +88,6 @@ export const Follow = Schema.Struct({
   /** Absent when Tarang has no category; shown on the home tab. */
   category: Schema.optionalKey(Schema.String),
   importance: Importance,
-  fetchesContent: Schema.Boolean,
-  posts: Schema.Array(Post),
-  activity: Schema.Array(Schema.Number)
+  posts: Schema.Array(Post)
 })
 export type Follow = typeof Follow.Type

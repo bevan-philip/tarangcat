@@ -7,10 +7,10 @@
 // The action names and state keys are dictated by the vendored view.
 //
 
-import { addFollow, ApiError, editFollow, fetchArticle, fetchFollow, fetchSummary, fetchStarred, HOME_CATEGORY as HOUSE, updateArticleState, listCategories, removeFollow } from '../data/tarang'
+import { addFollow, ApiError, editFollow, fetchArticle, fetchFollow, fetchSummary, fetchStarred, HOME_CATEGORY as HOUSE, updateArticleState, listCategories, removeFollow } from '../data/legacy'
 import { loadSettings, saveSettings } from './settings.js'
 import { visibleCategories } from './categories.js'
-import { prepareFollowUpdate } from '../data/tarang'
+import { prepareFollowUpdate } from '../data/legacy'
 
 function tagPath(follow) {
   const category = follow.category || HOUSE

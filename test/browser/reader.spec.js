@@ -35,6 +35,9 @@ async function mockApi(page, getSummary = () => summary([article(1), article(2)]
     await route.fulfill(preview === null ? { status: 503, body: 'Unavailable' } : { json: preview })
   })
   await page.route('**/tarang/v1/article/*', async route => {
+    if (route.request().method() === 'PATCH') {
+      return route.fulfill({ json: { is_read: false, is_starred: false, ...route.request().postDataJSON() } })
+    }
     const result = getSummary()
     const id = Number(route.request().url().split('/').pop())
     const post = result?.feeds.flatMap(feed => feed.articles).find(post => post.pk === id)

@@ -1,7 +1,17 @@
 // Tarang API adapter. Summary refetches read the current SQLite state after writes.
 // Authentication is supplied by the deployment boundary.
 
-import type { Follow, Post, WireArticle, WireCategory, WireFeed, WireFeedDetail, WireSummary, WireStarredArticle } from './types'
+import * as Context from 'effect/Context'
+import * as Data from 'effect/Data'
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
+import * as Schema from 'effect/Schema'
+import {
+  type Follow, type Post, type StarredPost, type WireArticlePreview, type WireFeed,
+  WireArticle, WireArticleState, WireCategories, WireCreated, WireFeedDetail, WireStarred, WireSummary
+} from './types'
+
+export type { Follow, Post, StarredPost } from './types'
 
 /** Set at build time (build.mjs); '' means same-origin. */
 declare const __TARANG_API_BASE__: string
@@ -13,38 +23,14 @@ const API_BASE = typeof __TARANG_API_BASE__ === 'undefined' ? '' : __TARANG_API_
  */
 export const HOME_CATEGORY = '\u{1f3e0}'
 
-export class ApiError extends Error {
+export class ApiError extends Data.TaggedError('ApiError')<{
+  readonly reason: 'Network' | 'Http' | 'InvalidResponse'
+  /** HTTP status, or zero when the network request itself failed. */
   readonly status: number
+  readonly message: string
+}> {}
 
-  constructor(status: number, message: string) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-  }
-}
-
-async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const response = await fetch(`${API_BASE}${path}`, init)
-  if (!response.ok) {
-    let message = `${init.method ?? 'GET'} ${path} failed with ${response.status}`
-    try {
-      const body = (await response.json()) as { error?: string }
-      if (body.error) message = body.error
-    } catch {
-      // Non-JSON error body; the status line is all we have.
-    }
-    throw new ApiError(response.status, message)
-  }
-  return response
-}
-
-async function apiJson<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await apiFetch(path, init)
-  if (response.status === 204 || response.headers.get('content-length') === '0') {
-    return undefined as T
-  }
-  return (await response.json()) as T
-}
+const hasError = Schema.is(Schema.Struct({ error: Schema.String }))
 
 function jsonBody(method: string, body: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
@@ -83,7 +69,7 @@ function intervalForImportance(importance: number): number {
   return IMPORTANCE_TO_INTERVAL[importance] ?? IMPORTANCE_TO_INTERVAL[0]!
 }
 
-function toPost(article: WireFeed['articles'][number]): Post {
+function toPost(article: typeof WireArticlePreview.Type): Post {
   const publishedAtSeconds = article.published_at ?? article.retrieved_at
   const publishedAt = new Date(publishedAtSeconds * 1000)
   return {
@@ -95,100 +81,24 @@ function toPost(article: WireFeed['articles'][number]): Post {
     content: '',
     summary: article.summary ?? null,
     publishedAt,
-    // Tarang does not track a separate "updated" time; the view reads this field by
-    // name when settings['mode-updates'] is set, so it has to exist.
+    // Tarang does not track a separate "updated" time.
     updatedAt: publishedAt
   }
 }
 
-function toFollow(feed: WireFeed): Follow {
-  const follow: Follow = {
+function toFollow(feed: typeof WireFeed.Type) {
+  return {
     id: String(feed.pk),
     url: feed.display_url || feed.url,
     feed: feed.url,
     title: feed.name,
+    ...(feed.category ? { category: feed.category.name } : {}),
     importance: importanceForInterval(feed.refresh_interval),
     fetchesContent: true,
     posts: feed.articles.map(toPost),
-    // Deferred: sparkpoints() treats a missing/empty array as
-    // "nothing to draw" and renders no sparkline.
+    // Tarang does not yet provide per-day activity for sparklines.
     activity: []
-  }
-  // Absent for feeds with no Tarang category (saved by earlier versions or another
-  // reader): the view shows them on the home tab.
-  if (feed.category) follow.category = feed.category.name
-  return follow
-}
-
-export async function fetchSummary(): Promise<Record<string, Follow>> {
-  const wire = await apiJson<WireSummary>('/tarang/v1/summary')
-  const follows: Record<string, Follow> = {}
-  for (const feed of wire.feeds) follows[String(feed.pk)] = toFollow(feed)
-  // Only fetch missing fallback text for articles the feed list can display.
-  await Promise.all(Object.values(follows).flatMap(follow => follow.posts.slice(0, 10)
-    .filter(post => !post.title && !post.summary?.trim())
-    .map(async post => {
-      try {
-        const { post: full } = await fetchArticle(post.id)
-        post.content = full.content
-        post.summary = full.summary
-      } catch {
-        // An unavailable article must not hide the rest of the feed.
-      }
-    })))
-  return follows
-}
-
-export async function fetchArticle(id: string): Promise<{ post: Post, feedId: string }> {
-  const article = await apiJson<WireArticle>(`/tarang/v1/article/${encodeURIComponent(id)}`)
-  return { post: { ...toPost(article), content: article.content ?? '' }, feedId: String(article.feed) }
-}
-
-export async function updateArticleState(id: string, flags: { is_read?: boolean, is_starred?: boolean }): Promise<{ is_read: boolean, is_starred: boolean }> {
-  return apiJson(`/tarang/v1/article/${encodeURIComponent(id)}`, jsonBody('PATCH', flags))
-}
-
-export async function fetchStarred(): Promise<Array<Post & { feedTitle: string }>> {
-  const articles = await apiJson<WireStarredArticle[]>('/tarang/v1/starred')
-  return articles.map(article => ({ ...toPost({ ...article, pk: article.article_id, feed: article.feed_id }), feedTitle: article.feed_name }))
-}
-
-export async function fetchFollow(id: string): Promise<Follow> {
-  const { feed } = await apiJson<WireFeedDetail>(`/tarang/v1/feed/${encodeURIComponent(id)}`)
-  const category = feed.category_id == null ? null
-    : (await listCategories()).find(category => category.pk === feed.category_id) ?? null
-  return toFollow({ ...feed, category, articles: [] })
-}
-
-export async function listCategories(): Promise<WireCategory[]> {
-  return apiJson<WireCategory[]>('/tarang/v1/category')
-}
-
-/**
- * Creates a category if it doesn't already exist, and returns its id either way.
- * `POST /tarang/v1/category/{name}` isn't idempotent at the HTTP level (a duplicate name
- * is a 409), so idempotency is implemented here: a 409 means someone already made it,
- * so look it up instead of failing.
- */
-async function ensureCategory(name: string): Promise<number> {
-  try {
-    const created = await apiJson<{ id: number }>(
-      `/tarang/v1/category/${encodeURIComponent(name)}`,
-      { method: 'POST' }
-    )
-    return created.id
-  } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 409) throw error
-    const categories = await listCategories()
-    const existing = categories.find((c) => c.name === name)
-    if (!existing) throw error
-    return existing.pk
-  }
-}
-
-/** A blank name means the home tab, which is an explicit Tarang category. */
-async function categoryIdForName(name: string | undefined): Promise<number> {
-  return ensureCategory((name ?? '').trim() || HOME_CATEGORY)
+  } satisfies Follow
 }
 
 export interface FollowDraft {
@@ -199,57 +109,143 @@ export interface FollowDraft {
   importance?: number
 }
 
-/** New follow: resolve the category (Home when blank), then include it in the feed POST. */
-export async function addFollow(draft: FollowDraft): Promise<string> {
-  const url = (draft.url ?? '').trim()
-  const title = (draft.title ?? '').trim()
-  const categoryId = await categoryIdForName(draft.category)
-  const created = await apiJson<{ id: number }>(
-    '/tarang/v1/feed',
-    jsonBody('POST', {
+/** Construct the client around an injectable HTTP boundary, not a global test stub. */
+export function makeTarang(request: typeof fetch) {
+  const send = Effect.fn(function* (path: string, init: RequestInit, mode: 'json' | 'empty') {
+    const operation = `${init.method ?? 'GET'} ${path}`
+    // Keep the body read inside the same interruptible region as fetch: aborting
+    // after the headers arrive must still cancel an in-progress download.
+    const { ok, status, body } = yield* Effect.tryPromise({
+      try: async signal => {
+        const response = await request(`${API_BASE}${path}`, { ...init, signal })
+        // A non-JSON error uses the status line. Missing or malformed JSON on a
+        // successful read fails decoding below, never becoming a typed success.
+        const body: unknown = response.ok && mode === 'empty'
+          ? undefined : await response.json().catch(() => undefined)
+        return { ok: response.ok, status: response.status, body }
+      },
+      catch: cause => new ApiError({ reason: 'Network', status: 0,
+        message: cause instanceof Error ? cause.message : `${operation} failed` })
+    })
+    if (!ok) {
+      const message = hasError(body) && body.error ? body.error : `${operation} failed with ${status}`
+      return yield* Effect.fail(new ApiError({ reason: 'Http', status, message }))
+    }
+    return { status, body }
+  })
+
+  function json<A>(schema: Schema.Decoder<A>, path: string, init: RequestInit = {}) {
+    return Effect.gen(function* () {
+      const { body, status } = yield* send(path, init, 'json')
+      return yield* Schema.decodeUnknownEffect(schema)(body).pipe(
+        Effect.mapError(() => new ApiError({ reason: 'InvalidResponse', status,
+          message: `Invalid response to ${init.method ?? 'GET'} ${path}` }))
+      )
+    })
+  }
+
+  const write = (path: string, init: RequestInit) => Effect.asVoid(send(path, init, 'empty'))
+
+  const fetchArticle = Effect.fn(function* (id: string) {
+    const article = yield* json(WireArticle, `/tarang/v1/article/${encodeURIComponent(id)}`)
+    return { post: { ...toPost(article), content: article.content ?? '' }, feedId: String(article.feed) }
+  })
+
+  const fetchSummary = Effect.fn(function* () {
+    const wire = yield* json(WireSummary, '/tarang/v1/summary')
+    const follows: Record<string, Follow> = {}
+    const fallbacks: Effect.Effect<void>[] = []
+    for (const feed of wire.feeds) {
+      const follow = toFollow(feed)
+      follows[follow.id] = follow
+      // Only enrich visible previews. Unavailable articles must not hide the feed.
+      for (const [index, post] of follow.posts.slice(0, 10).entries()) {
+        if (post.title || post.summary?.trim()) continue
+        fallbacks.push(fetchArticle(post.id).pipe(
+          Effect.map(({ post: full }) => {
+            follow.posts[index] = { ...post, summary: full.summary, content: full.content }
+          }),
+          Effect.ignore
+        ))
+      }
+    }
+    yield* Effect.all(fallbacks, { concurrency: 6, discard: true })
+    return follows
+  })
+
+  const updateArticleState = (id: string, flags: { is_read?: boolean, is_starred?: boolean }) =>
+    json(WireArticleState, `/tarang/v1/article/${encodeURIComponent(id)}`, jsonBody('PATCH', flags))
+
+  const fetchStarred = Effect.fn(function* () {
+    const articles = yield* json(WireStarred, '/tarang/v1/starred')
+    return articles.map((article): StarredPost => ({
+      ...toPost({ ...article, pk: article.article_id }), feedTitle: article.feed_name
+    }))
+  })
+
+  const listCategories = () => json(WireCategories, '/tarang/v1/category')
+
+  const fetchFollow = Effect.fn(function* (id: string): Effect.fn.Return<Follow, ApiError> {
+    const { feed } = yield* json(WireFeedDetail, `/tarang/v1/feed/${encodeURIComponent(id)}`)
+    const category = feed.category_id == null ? null
+      : (yield* listCategories()).find(category => category.pk === feed.category_id) ?? null
+    return toFollow({ ...feed, category, articles: [] })
+  })
+
+  // A blank category means Home. POST is not idempotent, so on a name conflict
+  // look up the existing category; never silently assign an unrelated one.
+  function categoryIdForName(value: string | undefined) {
+    const name = value?.trim() || HOME_CATEGORY
+    return json(WireCreated, `/tarang/v1/category/${encodeURIComponent(name)}`, { method: 'POST' }).pipe(
+      Effect.map(created => created.id),
+      Effect.catchIf(error => error.status === 409, error => Effect.gen(function* () {
+        const categories = yield* listCategories()
+        const existing = categories.find(category => category.name === name)
+        return existing ? existing.pk : yield* Effect.fail(error)
+      }))
+    )
+  }
+
+  const addFollow = Effect.fn(function* (draft: FollowDraft) {
+    const title = draft.title?.trim()
+    const categoryId = yield* categoryIdForName(draft.category)
+    const created = yield* json(WireCreated, '/tarang/v1/feed', jsonBody('POST', {
       ...(title ? { name: title } : {}),
-      url,
+      url: (draft.url ?? '').trim(),
       discovery: true,
       refresh_interval: intervalForImportance(draft.importance ?? 0),
       category_id: categoryId
-    })
-  )
-  return String(created.id)
-}
+    }))
+    return String(created.id)
+  })
 
-/**
- * Existing follow: PATCH the changed fields, including the category (Home when blank). An empty
- * title is treated as "leave the name alone" — Tarang has
- * no separate "feed's own title" to fall back to the way Miniflux does.
- */
-export async function editFollow(
-  id: string,
-  draft: FollowDraft
-): Promise<void> {
-  const feedId = Number(id)
-  const trimmedTitle = (draft.title || '').trim()
-  const categoryId = await categoryIdForName(draft.category)
-  await apiFetch(
-    `/tarang/v1/feed/${feedId}`,
-    jsonBody('PATCH', {
-      ...(trimmedTitle ? { name: trimmedTitle } : {}),
+  const editFollow = Effect.fn(function* (id: string, draft: FollowDraft) {
+    // Leave a blank title alone. A blank website URL, in contrast, clears it.
+    const title = draft.title?.trim()
+    const categoryId = yield* categoryIdForName(draft.category)
+    yield* write(`/tarang/v1/feed/${encodeURIComponent(id)}`, jsonBody('PATCH', {
+      ...(title ? { name: title } : {}),
       ...(draft.url === undefined ? {} : { display_url: draft.url.trim() }),
       refresh_interval: intervalForImportance(draft.importance ?? 0),
       category_id: categoryId
-    })
-  )
-}
+    }))
+  })
 
-export async function removeFollow(id: string): Promise<void> {
-  await apiFetch(`/tarang/v1/feed/${id}`, { method: 'DELETE' })
-}
+  const removeFollow = (id: string) => write(`/tarang/v1/feed/${encodeURIComponent(id)}`, { method: 'DELETE' })
 
-/** Resolve a bulk edit once, then PATCH only the requested field on each feed. */
-export async function prepareFollowUpdate(change: { category?: string, importance?: number }): Promise<(id: string) => Promise<void>> {
-  const body = change.category !== undefined
-    ? { category_id: await categoryIdForName(change.category) }
-    : { refresh_interval: intervalForImportance(change.importance ?? 0) }
-  return async id => {
-    await apiFetch(`/tarang/v1/feed/${encodeURIComponent(id)}`, jsonBody('PATCH', body))
+  // Resolve the category once, then PATCH only the requested field on each feed.
+  const prepareFollowUpdate = Effect.fn(function* (change: { category?: string, importance?: number }) {
+    const body = change.category !== undefined
+      ? { category_id: yield* categoryIdForName(change.category) }
+      : { refresh_interval: intervalForImportance(change.importance ?? 0) }
+    return (id: string) => write(`/tarang/v1/feed/${encodeURIComponent(id)}`, jsonBody('PATCH', body))
+  })
+
+  return {
+    fetchSummary, fetchArticle, updateArticleState, fetchStarred, fetchFollow,
+    listCategories, addFollow, editFollow, removeFollow, prepareFollowUpdate
   }
 }
+
+export class Tarang extends Context.Service<Tarang, ReturnType<typeof makeTarang>>()('tarangcat/Tarang') {}
+export const TarangLive = Layer.succeed(Tarang, makeTarang(fetch))

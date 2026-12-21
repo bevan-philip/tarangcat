@@ -2,7 +2,6 @@
 // Authentication is supplied by the deployment boundary.
 
 import * as Context from 'effect/Context'
-import * as Data from 'effect/Data'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Schema from 'effect/Schema'
@@ -23,12 +22,13 @@ const API_BASE = typeof __TARANG_API_BASE__ === 'undefined' ? '' : __TARANG_API_
  */
 export const HOME_CATEGORY = '\u{1f3e0}'
 
-export class ApiError extends Data.TaggedError('ApiError')<{
-  readonly reason: 'Network' | 'Http' | 'InvalidResponse'
+// A Schema, so a query can keep it in its results.
+export class ApiError extends Schema.TaggedError<ApiError>()('ApiError', {
+  reason: Schema.Literals(['Network', 'Http', 'InvalidResponse']),
   /** HTTP status, or zero when the network request itself failed. */
-  readonly status: number
-  readonly message: string
-}> {}
+  status: Schema.Number,
+  message: Schema.String
+}) {}
 
 const hasError = Schema.is(Schema.Struct({ error: Schema.String }))
 

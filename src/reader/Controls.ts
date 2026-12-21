@@ -92,14 +92,21 @@ export function openOriginal(h: Html.H<Msg>, post: Post) {
   return href && sourceLink(h, post).attrs({ href, target: '_blank' }).children('Open original ↗')
 }
 
+export function refreshAlert(h: Html.H<Msg>, m: Model) {
+  const retrying = m.refreshState === 'retrying'
+  return m.refreshState !== 'ok' && h.p.attr('role', 'alert').children(
+    'Articles could not be refreshed. Check the connection to Tarang and try again. ',
+    h.button.attr('type', 'button').disabled(retrying).on('click', Msg.Refresh())
+      .children(retrying ? 'Trying again…' : 'Try again')
+  )
+}
+
 export function starred(h: Html.H<Msg>, m: Model) {
   return h.div.id('starred').key('starred').onMount(articleEvents()).children(
     h.h2('Starred articles'),
-    m.refreshError && h.p.attr('role', 'alert').children(
-      m.refreshError, ' ', h.button.attr('type', 'button').on('click', Msg.Refresh()).children('Try again')
-    ),
+    refreshAlert(h, m),
     m.starred === null
-      ? !m.refreshError && h.p.attr('role', 'status').children('Loading starred articles…')
+      ? m.refreshState === 'ok' && h.p.attr('role', 'status').children('Loading starred articles…')
       : m.starred.length === 0
       ? h.p('Star an article to keep it here.')
       : h.ol.class('starred-list').children(m.starred.map(post => h.li.key(post.id).children(

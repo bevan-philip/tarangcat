@@ -33,7 +33,7 @@ function routeState(route: Route, m?: Model) {
   const save = m?.save ?? 'idle'
   const add = route._tag === 'Add' ? route.search : null
   return {
-    route, refreshError: null, sortOpen: false, expanded: {},
+    route, refreshState: 'ok' as const, sortOpen: false, expanded: {},
     reader: route._tag === 'View' ? {
       id: route.params.id, back, state: { _tag: 'Loading', confirmed: null } as const
     } : null,
@@ -123,10 +123,10 @@ export function update($: Step, msg: Msg) {
       return $.set(next).run(Command.interrupt(Refresh), Command.interrupt(LoadReader),
         Command.interrupt(LoadEdit), Command.interrupt(LoadCategories), ...loadPage(next))
     }
-    case 'Refresh': return $.run(...refresh(m))
-    case 'SummaryLoaded': return $.evolve({ all: msg.all, now: msg.now, summaryLoaded: true, refreshError: null })
-    case 'StarredLoaded': return $.evolve({ starred: msg.posts, refreshError: null })
-    case 'RefreshFailed': return $.evolve({ refreshError: 'Articles could not be refreshed. Check the connection to Tarang and try again.' })
+    case 'Refresh': return (m.refreshState === 'failed' ? $.evolve({ refreshState: 'retrying' }) : $).run(...refresh(m))
+    case 'SummaryLoaded': return $.evolve({ all: msg.all, now: msg.now, summaryLoaded: true, refreshState: 'ok' })
+    case 'StarredLoaded': return $.evolve({ starred: msg.posts, refreshState: 'ok' })
+    case 'RefreshFailed': return $.evolve({ refreshState: 'failed' })
     case 'ToggleSort': return $.evolve({ sortOpen: !m.sortOpen })
     case 'ToggleFeed': {
       const expanded = m.expanded[msg.id] ?? (m.settings['mode-expand'] === 'all')

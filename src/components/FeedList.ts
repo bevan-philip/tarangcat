@@ -9,7 +9,7 @@ import { categoryOf, categoryRoute, isList, Route } from '../app/routes'
 import { images, svg } from '../assets'
 import { HOME_CATEGORY } from '../data/tarang'
 import type { Follow, Post } from '../data/types'
-import { articleError, articleEvents, articleLink, starButton } from '../reader/Controls'
+import { articleError, articleEvents, articleLink, refreshAlert, starButton } from '../reader/Controls'
 import { articleLabel } from '../reader/sanitization'
 import { bulkFeeds, feedSelection } from './BulkFeeds'
 
@@ -273,10 +273,8 @@ export function feedList(h: Html.H<Msg>, m: Model) {
       importanceTabs(h, categoryOf(m.route), frequency, frequencies),
       bulkFeeds(h, m, bulk, frequency, feeds)
     ),
-    m.refreshError && h.p.attr('role', 'alert').children(
-      m.refreshError, ' ', h.button.attr('type', 'button').on('click', Msg.Refresh()).children('Try again')
-    ),
+    refreshAlert(h, m),
     feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => feedRow(h, m, bulk, feed, date)))
-      : bulk ? h.p('No feeds at this frequency.') : !m.refreshError && intro(h, m)
+      : bulk ? h.p('No feeds at this frequency.') : m.refreshState === 'ok' && intro(h, m)
   )
 }

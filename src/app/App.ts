@@ -24,7 +24,7 @@ function page(h: Html.H<Msg>, m: Model) {
 function view(h: Html.H<Msg>, m: Model) {
   const theme = `theme--${m.settings['mode-theme'] || 'auto'}`
   if (m.route._tag === 'View') return h.div.class(theme, 'reader-mode').children(reader(h, m))
-  if (isList(m.route) && !m.summaryLoaded && !m.refreshError) {
+  if (isList(m.route) && !m.summaryLoaded && m.refreshState !== 'failed') {
     return h.div.id('scanner').children(
       h.div.id('logo').children(h.img.attr('src', images.fc)),
       h.div.id('loading').children(h.img.attrs({ src: webp.catspace, alt: '...' }), h.p('LOADING'))

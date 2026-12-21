@@ -35,11 +35,14 @@ const Names = S.Array(S.String)
 const Categories = S.TaggedUnion({
   Loading: { usedOnly: S.Boolean }, Failed: { usedOnly: S.Boolean }, Loaded: { names: Names }
 })
+// A retry may wait for outstanding writes before it runs, so it stays visible
+// until a refresh settles.
+const RefreshState = S.Literals(['ok', 'failed', 'retrying'])
 const Feeds = S.Record(S.String, Follow)
 const Starred = S.Array(StarredPost)
 export const Model = S.Struct({
   route: Route, settings: Settings, now: S.Number,
-  all: Feeds, summaryLoaded: S.Boolean, starred: S.NullOr(Starred), refreshError: S.NullOr(S.String),
+  all: Feeds, summaryLoaded: S.Boolean, starred: S.NullOr(Starred), refreshState: RefreshState,
   sortOpen: S.Boolean, expanded: Selection,
   reader: S.NullOr(Reader),
   articlePending: S.Record(S.String, S.Number),

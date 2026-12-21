@@ -12,6 +12,7 @@ async function mockApi(page) {
   await page.route('**/tarang/v1/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/summary')) return route.fulfill({ json: { categories: [], feeds: [{ ...feed, articles: [posts[0]] }] } })
+    if (path.endsWith('/starred') && api.holdStarred) await api.holdStarred
     if (path.endsWith('/starred')) return route.fulfill(api.failStarred ? { status: 503 } : { json: posts.filter(p => p.is_starred).map(({ pk, feed, content, guid, ...p }) => ({ ...p, article_id: pk, feed_id: feed, feed_name: 'Field notes' })) })
     if (path.includes('/feed/')) return route.fulfill({ json: { id: 42, feed, articles: [] } })
     const post = posts.find(p => String(p.pk) === path.split('/').pop())
@@ -189,4 +190,19 @@ test('a pending write survives navigation without blocking a different article',
   await expect.poll(() => api.posts[1].is_starred).toBe(false)
   await page.goBack()
   await expect(page.getByText('Star an article to keep it here.')).toBeVisible()
+})
+
+test('a refresh retry stays visible until it settles', async ({ page }) => {
+  const api = await mockApi(page)
+  api.failStarred = true
+  await page.goto('/starred')
+  await expect(page.getByRole('alert')).toContainText('Articles could not be refreshed.')
+  let release
+  api.holdStarred = new Promise(resolve => { release = resolve })
+  api.failStarred = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('button', { name: 'Trying again…' })).toBeDisabled()
+  release()
+  await expect(page.getByRole('link', { name: 'Article 99', exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })

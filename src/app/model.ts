@@ -2,8 +2,8 @@ import * as S from 'effect/Schema'
 import * as UiSchema from 'effect/ui/UiSchema'
 import { Follow, Importance, Post, StarredPost } from '../data/types'
 import { Route } from './routes'
+import { Settings, SettingsChange } from './settings'
 
-export const Settings = S.Record(S.String, S.String)
 export const Draft = S.Struct({
   url: S.String, title: S.String, category: S.String, feed: S.String, importance: Importance
 })
@@ -63,11 +63,11 @@ export const Model = S.Struct({
 })
 export type Model = typeof Model.Type
 
-const setting = { name: S.String, value: S.String }
 export const Msg = UiSchema.TaggedEnum({
   Navigate: { route: Route }, RouteChanged: { route: Route },
   Refresh: {}, SummaryLoaded: { all: Feeds, now: S.Number }, StarredLoaded: { posts: Starred }, RefreshFailed: {},
-  Setting: setting, ReaderSetting: setting, ToggleSort: {}, ToggleFeed: { id: S.String },
+  // The sort menu toggles its choices. The reader's selects always set them.
+  Setting: { change: SettingsChange }, ReaderSetting: { change: SettingsChange }, ToggleSort: {}, ToggleFeed: { id: S.String },
   RetryReader: {},
   ReaderLoaded: { post: Post, title: S.String, back: Route }, ReaderFailed: { error: S.String },
   WriteArticle: { id: S.String, write: ArticleWrite },

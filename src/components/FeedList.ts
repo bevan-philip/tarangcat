@@ -6,6 +6,7 @@ import type * as Html from 'effect/ui/html/Html'
 import { Importances, visibleCategories } from '../app/categories'
 import { Msg, type Model } from '../app/model'
 import { categoryOf, categoryRoute, isList, Route } from '../app/routes'
+import type { Settings, SettingsChange } from '../app/settings'
 import { images, svg } from '../assets'
 import { HOME_CATEGORY } from '../data/tarang'
 import { Importance, type Follow, type Post } from '../data/types'
@@ -148,16 +149,20 @@ function tabs(h: Html.H<Msg>, m: Model, latest: Map<string, number>) {
   )
 }
 
-const settings = [
-  ['sort-follows', '', 'Recent Posts'],
-  ['sort-follows', 'createdAt', 'Recently Followed'],
-  ['sort-follows', 'title', 'A to Z', 'sep'],
-  ['mode-updates', 'updatedAt', 'Show Post Updates'],
-  ['mode-reposts', 'hide', 'Hide Reposts'],
-  ['mode-expand', 'all', 'Expand All'],
-  ['mode-theme', 'dark', 'Dark Mode', 'dark-mode'],
-  ['mode-theme', 'light', 'Light Mode', 'light-mode']
-] as const
+const choices: readonly (readonly [SettingsChange, string, string?])[] = [
+  [{ 'sort-follows': null }, 'Recent Posts'],
+  [{ 'sort-follows': 'createdAt' }, 'Recently Followed'],
+  [{ 'sort-follows': 'title' }, 'A to Z', 'sep'],
+  [{ 'mode-updates': 'updatedAt' }, 'Show Post Updates'],
+  [{ 'mode-expand': 'all' }, 'Expand All'],
+  [{ 'mode-theme': 'dark' }, 'Dark Mode', 'dark-mode'],
+  [{ 'mode-theme': 'light' }, 'Light Mode', 'light-mode']
+]
+
+function chosen(settings: Settings, change: SettingsChange) {
+  const current: Record<string, unknown> = settings
+  return Object.entries(change).every(([name, value]) => (current[name] ?? null) === value)
+}
 
 function sortMenu(h: Html.H<Msg>, m: Model) {
   return h.div.class('sort', m.sortOpen && 'show').children(
@@ -168,10 +173,10 @@ function sortMenu(h: Html.H<Msg>, m: Model) {
           h.path.attr('d', 'M3 6H21M6 12H21M9 18H21')
         )
       ),
-    h.div.class('drop').children(h.ul(settings.map(([name, value, label, css]) =>
+    h.div.class('drop').children(h.ul(choices.map(([change, label, css]) =>
       h.li.class(css).children(
-        h.a.attr('href', '#').class((m.settings[name] || '') === value && 'sel')
-          .on('click', Msg.Setting({ name, value }), { preventDefault: true }).children(label)
+        h.a.attr('href', '#').class(chosen(m.settings, change) && 'sel')
+          .on('click', Msg.Setting({ change }), { preventDefault: true }).children(label)
       )
     )))
   )
@@ -227,7 +232,7 @@ function feedRow(h: Html.H<Msg>, m: Model, bulk: Model['bulk'], feed: FeedRow, d
   const { posts, time } = feed
   const age = minutesAgo(time, m.now)
   const expanded = m.expanded[feed.id] ?? (m.settings['mode-expand'] === 'all')
-  const link = { href: feed.url, rel: 'external', target: m.settings['mode-tab'] }
+  const link = { href: feed.url, rel: 'external' }
   const id = `follow-${feed.id}`
   return h.li.key(id).class(ageClass(age), !!bulk && 'feed-selectable', bulk?.selected[feed.id] && 'feed-selected').children(
     bulk && feedSelection(h, m, bulk, feed),

@@ -8,6 +8,7 @@ import { visibleCategories } from './categories'
 import { ApplyBulk, bulkChange, LoadCategories, LoadEdit, LoadReader, Refresh, SaveFeed, WriteArticle } from './commands'
 import type { ArticleWrite, Draft, FeedWrite, Model, Msg } from './model'
 import { isList, Route } from './routes'
+import { applySettings } from './settings'
 
 type Step = Component.Step<Model, Msg, never>
 
@@ -132,10 +133,8 @@ export function update($: Step, msg: Msg) {
     }
     case 'Setting':
     case 'ReaderSetting': {
-      const settings = { ...m.settings }
-      if (msg._tag === 'Setting' && (!msg.value || settings[msg.name] === msg.value)) delete settings[msg.name]
-      else settings[msg.name] = msg.value
-      return $.evolve({ settings, sortOpen: false, expanded: msg.name === 'mode-expand' ? {} : m.expanded })
+      const settings = applySettings(m.settings, msg.change, msg._tag === 'Setting')
+      return $.evolve({ settings, sortOpen: false, expanded: 'mode-expand' in msg.change ? {} : m.expanded })
         .run(SaveSettings.make({ settings }))
     }
     case 'RetryReader': return m.reader?.state._tag === 'Failed'

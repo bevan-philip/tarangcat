@@ -5,6 +5,7 @@ import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { Msg, type Model } from '../app/model'
 import { Route } from '../app/routes'
+import type { SettingsChange } from '../app/settings'
 import { Post } from '../data/types'
 import { articleError, articleEvents, openOriginal, starButton } from './Controls'
 import { renderArticle } from './sanitization'
@@ -13,11 +14,16 @@ const fonts = [['serif', 'IBM Plex Serif'], ['sans', 'Inter'], ['mono', 'iA Writ
 const sizes = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] as const
 const themes = [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']] as const
 
-type Choices = readonly (readonly [string, string])[]
-function preference(h: Html.H<Msg>, label: string, ariaLabel: string, name: string, choices: Choices, selected: string) {
+function preference<K extends string>(
+  h: Html.H<Msg>, label: string, ariaLabel: string, choices: readonly (readonly [K, string])[], selected: K,
+  change: (value: K) => SettingsChange
+) {
   return h.label(label,
     h.select.attr('aria-label', ariaLabel).value(selected)
-      .on('change', ({ value }) => Msg.ReaderSetting({ name, value }))
+      .on('change', ({ value }) => {
+        const choice = choices.find(([key]) => key === value)
+        if (choice) return Msg.ReaderSetting({ change: change(choice[0]) })
+      })
       .children(choices.map(([key, text]) => h.option.attr('value', key).children(text)))
   )
 }
@@ -63,9 +69,9 @@ export function reader(h: Html.H<Msg>, m: Model) {
   const id = current?.id
   const back = current?.back ?? Route.Home()
   const state = current?.state ?? { _tag: 'Loading', confirmed: null } as const
-  const font = fonts.find(([key]) => key === m.settings['reader-font'])?.[0] ?? 'serif'
-  const size = sizes.find(([key]) => key === m.settings['reader-size'])?.[0] ?? 'medium'
-  const theme = themes.find(([key]) => key === m.settings['mode-theme'])?.[0] ?? 'auto'
+  const font = m.settings['reader-font'] ?? 'serif'
+  const size = m.settings['reader-size'] ?? 'medium'
+  const theme = m.settings['mode-theme'] ?? 'auto'
   return h.main.key(`reader-${id}`).class('reader-shell', `reader-font-${font}`, `reader-size-${size}`)
     .attr('data-loaded', state._tag === 'Loaded' ? id : '')
     .on('keydown', ({ key, editable }) => key === 'Escape' && !editable ? Msg.Navigate({ route: back }) : undefined)
@@ -73,9 +79,10 @@ export function reader(h: Html.H<Msg>, m: Model) {
       h.nav.class('reader-toolbar').attr('aria-label', 'Reader navigation').children(
         h.a.attr('href', Route.print(back)).children(back._tag === 'Starred' ? '← Back to starred articles' : '← Back to feeds'),
         h.div.class('reader-controls').attr('aria-label', 'Reading preferences').children(
-          preference(h, 'Font', 'Reader font', 'reader-font', fonts, font),
-          preference(h, 'Size', 'Reader text size', 'reader-size', sizes, size),
-          preference(h, 'Appearance', 'Reader appearance', 'mode-theme', themes, theme)
+          preference(h, 'Font', 'Reader font', fonts, font, value => ({ 'reader-font': value })),
+          preference(h, 'Size', 'Reader text size', sizes, size, value => ({ 'reader-size': value })),
+          preference(h, 'Appearance', 'Reader appearance', themes, theme,
+            value => ({ 'mode-theme': value === 'auto' ? null : value }))
         )
       ),
       state._tag === 'Loaded' ? loadedArticle(h, m, state.title, state.post) : h.div.class('reader-page').children(

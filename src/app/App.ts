@@ -7,8 +7,9 @@ import { settings } from '../components/Settings'
 import { starred } from '../reader/Controls'
 import { reader } from '../reader/Reader'
 import { subscriptions } from './browser'
-import { Model, Msg, Settings } from './model'
+import { Model, Msg } from './model'
 import { isList, Route } from './routes'
+import { Settings } from './settings'
 import { initialModel, loadPage, update } from './update'
 
 function page(h: Html.H<Msg>, m: Model) {
@@ -22,7 +23,7 @@ function page(h: Html.H<Msg>, m: Model) {
 }
 
 function view(h: Html.H<Msg>, m: Model) {
-  const theme = `theme--${m.settings['mode-theme'] || 'auto'}`
+  const theme = `theme--${m.settings['mode-theme'] ?? 'auto'}`
   if (m.route._tag === 'View') return h.div.class(theme, 'reader-mode').children(reader(h, m))
   if (isList(m.route) && !m.summaryLoaded && m.refreshState !== 'failed') {
     return h.div.id('scanner').children(

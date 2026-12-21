@@ -3,7 +3,10 @@ import { test, expect } from '@playwright/test'
 const summary = { categories: [], feeds: [] }
 
 test('settings shows credits in the saved theme without loading feeds', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('tarangcat.settings', JSON.stringify({ 'mode-theme': 'dark' })))
+  // Stale or unknown values must not discard the valid theme.
+  await page.addInitScript(() => localStorage.setItem('tarangcat.settings', JSON.stringify({
+    'mode-theme': 'dark', 'reader-size': 'huge', 'mode-reposts': 'hide'
+  })))
   const requests = []
   await page.route('**/tarang/v1/**', route => {
     requests.push(route.request().url())

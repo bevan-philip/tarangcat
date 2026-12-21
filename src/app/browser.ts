@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
 import * as Stream from 'effect/Stream'
 import * as Command from 'effect/ui/Command'
@@ -6,14 +7,15 @@ import * as Component from 'effect/ui/Component'
 import * as Router from 'effect/ui/Router'
 import * as Subscription from 'effect/ui/Subscription'
 import * as HtmlSubscription from 'effect/ui/html/HtmlSubscription'
-import { type Model, Msg, Settings } from './model'
+import { type Model, Msg } from './model'
 import { isList, Route } from './routes'
+import { Settings } from './settings'
 
 const key = 'tarangcat.settings'
-export function loadSettings(): Model['settings'] {
+export function loadSettings(): Settings {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) || '{}')
-    if (Schema.is(Settings)(value)) return value
+    return Option.getOrElse(Schema.decodeUnknownOption(Settings)(value), () => ({}))
   } catch { /* Storage may be disabled, or contain corrupt data. */ }
   return {}
 }

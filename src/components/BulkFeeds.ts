@@ -6,9 +6,9 @@ import type { Follow } from '../data/types'
 
 type Bulk = NonNullable<Model['bulk']>
 
-export function feedSelection(h: Html.H<Msg>, bulk: Bulk, feed: Follow) {
+export function feedSelection(h: Html.H<Msg>, m: Model, bulk: Bulk, feed: Follow) {
   return h.input.class('feed-selection').attrs({ type: 'checkbox', 'aria-label': `Select ${feed.title || feed.url}` })
-    .checked(!!bulk.selected[feed.id]).disabled(bulk.pending)
+    .checked(!!bulk.selected[feed.id]).disabled(m.bulkBusy)
     .on('input', ({ checked }) => Msg.ChangeBulk({ selected: { ...bulk.selected, [feed.id]: checked } }))
 }
 
@@ -47,7 +47,7 @@ function operationFields(h: Html.H<Msg>, m: Model, bulk: Bulk) {
 function bulkPanel(h: Html.H<Msg>, m: Model, bulk: Bulk, feeds: readonly Follow[]) {
   const selected = feeds.filter(feed => bulk.selected[feed.id]).length
   return h.div.id('bulk-panel').children(
-    h.fieldset.disabled(bulk.pending).children(
+    h.fieldset.disabled(m.bulkBusy).children(
       h.legend.children(`${selected} of ${feeds.length} selected`),
       h.div.class('bulk-selection').children(
         h.button.attr('type', 'button').on('click', () => Msg.ChangeBulk({
@@ -67,7 +67,7 @@ function bulkPanel(h: Html.H<Msg>, m: Model, bulk: Bulk, feeds: readonly Follow[
       h.small.children('Choose or type a category. Leave blank to move to Home.')
     ),
     h.p.attrs({ role: 'status', 'aria-live': 'polite' }).children(
-      bulk.pending ? `Updating ${selected} feeds…` : bulk.message
+      m.bulkBusy ? `Updating ${selected} feeds…` : bulk.message
     )
   )
 }

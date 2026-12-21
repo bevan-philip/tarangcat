@@ -94,7 +94,7 @@ function applyBulk($: Step) {
     return bulk.selected[id] && feed && (feed.category || HOME_CATEGORY) === bulk.category && feed.importance === bulk.frequency
   })
   if (!ids.length) return $
-  return $.evolve({ bulkBusy: true, bulk: { ...bulk, pending: true, message: '' } })
+  return $.evolve({ bulkBusy: true, bulk: { ...bulk, message: '' } })
     .run(Command.interrupt(Refresh), ApplyBulk.make({ bulk, ids }))
 }
 
@@ -173,17 +173,17 @@ export function update($: Step, msg: Msg) {
     case 'CategoriesFailed': return $.evolve({ categoryError: 'Categories could not be loaded. You can still type a category.' })
     case 'OpenBulk': return m.bulkBusy ? $ : $.evolve({
       bulk: { category: msg.category, frequency: msg.frequency, selected: {}, operation: 'importance',
-        importance: msg.frequency, destination: '', pending: false, message: '' },
+        importance: msg.frequency, destination: '', message: '' },
       categories: null, categoryError: null
     }).run(LoadCategories.make({ usedOnly: false }))
     case 'CloseBulk': return $.evolve({ bulk: null, categories: null, categoryError: null }).run(Command.interrupt(LoadCategories))
     case 'ChangeBulk': {
       const { _tag, ...patch } = msg
-      return m.bulk && !m.bulk.pending ? $.evolve({ bulk: { ...m.bulk, ...patch, message: '' } }) : $
+      return m.bulk && !m.bulkBusy ? $.evolve({ bulk: { ...m.bulk, ...patch, message: '' } }) : $
     }
     case 'ApplyBulk': return applyBulk($)
     case 'BulkCancelled': {
-      const next = { ...m, bulkBusy: false, bulk: m.bulk && { ...m.bulk, pending: false } }
+      const next = { ...m, bulkBusy: false }
       return $.set(next).run(...refresh(next))
     }
     case 'BulkFinished': {
@@ -193,7 +193,7 @@ export function update($: Step, msg: Msg) {
         else if (all[id]) all[id] = { ...all[id], ...bulkChange(msg.bulk) }
       }
       const selected = Object.fromEntries(msg.failed.map(id => [id, true]))
-      const bulk = m.bulk && { ...m.bulk, pending: false, message: msg.message, selected }
+      const bulk = m.bulk && { ...m.bulk, message: msg.message, selected }
       const next = { ...m, all, bulk, bulkBusy: false }
       return $.set(next).run(...refresh(next))
     }

@@ -11,8 +11,7 @@ const Operation = S.Literals(['importance', 'category', 'delete'])
 const Selection = S.Record(S.String, S.Boolean)
 export const Bulk = S.Struct({
   category: S.String, frequency: S.Number, selected: Selection,
-  operation: Operation, importance: S.Number, destination: S.String,
-  pending: S.Boolean, message: S.String
+  operation: Operation, importance: S.Number, destination: S.String, message: S.String
 })
 export const Flags = S.Struct({ is_read: S.optionalKey(S.Boolean), is_starred: S.optionalKey(S.Boolean) })
 const Confirmed = S.Struct({ is_read: S.Boolean, is_starred: S.Boolean })
@@ -41,6 +40,8 @@ export const Model = S.Struct({
   articleErrors: S.Record(S.String, S.Struct({ flags: Flags, message: S.String })),
   draft: S.NullOr(Draft), save: Save, editError: S.NullOr(S.String), emojiOpen: S.Boolean,
   categories: S.NullOr(Names), categoryError: S.NullOr(S.String),
+  // bulkBusy outlives the panel, which cannot reopen until the run finishes.
+  // An open panel is therefore pending exactly when bulkBusy is set.
   bulk: S.NullOr(Bulk), bulkBusy: S.Boolean
 })
 export type Model = typeof Model.Type

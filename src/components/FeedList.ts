@@ -234,7 +234,7 @@ function feedRow(h: Html.H<Msg>, m: Model, bulk: Model['bulk'], feed: FeedRow, d
   const link = { href: feed.url, rel: 'external', target: m.settings['mode-tab'] }
   const id = `follow-${feed.id}`
   return h.li.key(id).class(ageClass(age), !!bulk && 'feed-selectable', bulk?.selected[feed.id] && 'feed-selected').children(
-    bulk && feedSelection(h, bulk, feed),
+    bulk && feedSelection(h, m, bulk, feed),
     h.a.attr('name', id),
     h.h3(
       h.a.attrs(link).children(h.img.class('favicon').attrs({ src: favicon(feed.url), width: '20', height: '20' })),

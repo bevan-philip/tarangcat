@@ -16,7 +16,7 @@ const emoji = [
 
 function categoryField(h: Html.H<Msg>, m: Model, category: string) {
   const current = category.trim() || HOME_CATEGORY
-  const button = h.button.attr('type', 'button').disabled(m.saving)
+  const button = h.button.attr('type', 'button').disabled(m.save !== 'idle')
   return h.div(
     h.label('Category').attr('for', 'category').class('optional'),
     h.input.id('category').attr('type', 'text').value(category)
@@ -69,10 +69,11 @@ function fields(h: Html.H<Msg>, m: Model, draft: NonNullable<Model['draft']>) {
         .on('input', ({ value }) => Msg.ChangeDraft({ title: value })),
       h.p(adding ? '(Leave empty to use the title detected by Tarang.)' : '(Leave empty to keep the current title.)').class('note')
     ),
-    h.button('Save').attr('type', 'submit').disabled(m.saving),
-    !adding && h.button('Delete This').attr('type', 'button').class('delete').disabled(m.saving)
+    h.button('Save').attr('type', 'submit').disabled(m.save !== 'idle'),
+    !adding && h.button('Delete This').attr('type', 'button').class('delete').disabled(m.save !== 'idle')
       .on('click', Msg.DeleteFeed()),
-    h.div.id('working').style({ display: m.saving && 'block' }).children(
+    m.save === 'detached' && h.p('Finishing an earlier save…').class('note').attr('role', 'status'),
+    h.div.id('working').style({ display: m.save === 'saving' && 'block' }).children(
       h.div(h.img.attr('src', webp.working), h.p('FOLLOWING'))
     )
   )

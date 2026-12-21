@@ -15,11 +15,11 @@ type Step = Component.Step<Model, Msg, never>
 // refresh, and only if the current route displays a list.
 function refresh(m: Model) {
   if (!isList(m.route) && m.route._tag !== 'Starred') return []
-  if (m.bulkBusy || m.saving || Object.keys(m.articlePending).length) return []
+  if (m.bulkBusy || m.save !== 'idle' || Object.keys(m.articlePending).length) return []
   return [Refresh.make({ starred: m.route._tag === 'Starred' })]
 }
 
-function routeState(route: Route, previous?: Route) {
+function routeState(route: Route, previous?: Route, save: Model['save'] = 'idle') {
   const back = previous?._tag === 'Starred' ? previous : null
   const add = route._tag === 'Add' ? route.search : null
   return {
@@ -31,14 +31,14 @@ function routeState(route: Route, previous?: Route) {
       url: add.url ?? '', title: add.title ?? '', feed: '', importance: add.importance ?? 0,
       category: add.tag === HOME_CATEGORY ? '' : add.tag ?? ''
     } : null,
-    editError: null, emojiOpen: false, saveHere: false, bulk: null, categoryError: null, categories: null
+    editError: null, emojiOpen: false, save: save === 'idle' ? save : 'detached' as const, bulk: null, categoryError: null, categories: null
   }
 }
 
 export function initialModel(route: Route, settings: Model['settings']): Model {
   return {
     ...routeState(route), settings, now: 0, all: {}, summaryLoaded: false, starred: null,
-    articlePending: {}, articleErrors: {}, saving: false, bulkBusy: false
+    articlePending: {}, articleErrors: {}, bulkBusy: false
   }
 }
 
@@ -103,7 +103,7 @@ export function update($: Step, msg: Msg) {
   switch (msg._tag) {
     case 'Navigate': return $.run(Router.push(Route, msg.route).pipe(Command.asNoop))
     case 'RouteChanged': {
-      const next: Model = { ...m, ...routeState(msg.route, m.route),
+      const next: Model = { ...m, ...routeState(msg.route, m.route, m.save),
         categories: msg.route._tag === 'Add' && m.summaryLoaded ? visibleCategories(m.all) : null }
       return $.set(next).run(Command.interrupt(Refresh), Command.interrupt(LoadReader),
         Command.interrupt(LoadEdit), Command.interrupt(LoadCategories), ...loadPage(next))
@@ -154,17 +154,17 @@ export function update($: Step, msg: Msg) {
     case 'PickEmoji': return m.draft ? $.evolve({ emojiOpen: false, draft: { ...m.draft, category: msg.value } }) : $
     case 'SubmitFeed':
     case 'DeleteFeed': {
-      if (m.saving || !m.draft) return $
+      if (m.save !== 'idle' || !m.draft) return $
       const id = m.route._tag === 'Edit' ? m.route.params.id : ''
-      return $.evolve({ saving: true, saveHere: true }).run(
+      return $.evolve({ save: 'saving' }).run(
         Command.interrupt(Refresh), SaveFeed.make({ id, draft: m.draft, remove: msg._tag === 'DeleteFeed' })
       )
     }
     case 'SaveFailed':
     case 'SaveCancelled':
     case 'FeedSaved': {
-      const next = { ...m, saving: false, saveHere: false }
-      if (msg._tag === 'FeedSaved' && m.saveHere) return $.set(next).run(Router.push(Route, msg.route).pipe(Command.asNoop))
+      const next: Model = { ...m, save: 'idle' }
+      if (msg._tag === 'FeedSaved' && m.save === 'saving') return $.set(next).run(Router.push(Route, msg.route).pipe(Command.asNoop))
       if (msg._tag === 'SaveFailed') return $.set(next).run(Alert.make({ message: msg.message }), ...refresh(next))
       return $.set(next).run(...refresh(next))
     }

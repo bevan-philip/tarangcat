@@ -367,3 +367,31 @@ test('late feed responses cannot replace a newly opened edit form', async ({ pag
   await page.getByLabel('Category', { exact: true }).fill('New category')
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Unsaved change')
 })
+
+test('a save left behind on another form neither covers the new form nor navigates away from it', async ({ page }) => {
+  await mockApi(page)
+  let release
+  const held = new Promise(resolve => { release = resolve })
+  let requested
+  const started = new Promise(resolve => { requested = resolve })
+  await page.route('**/tarang/v1/category/*', route => route.fulfill({ json: { id: 7 } }))
+  await page.route('**/tarang/v1/feed/42', async route => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    requested()
+    await held
+    await route.fulfill({ json: {} })
+  })
+  await page.goto('/edit/42')
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Field notes')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await started
+  await expect(page.locator('#working')).toBeVisible()
+  await followRoute(page, '/add')
+  await expect(page.getByRole('status').filter({ hasText: 'Finishing an earlier save…' })).toBeVisible()
+  await expect(page.locator('#working')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  release()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
+  await expect(page.getByText('Finishing an earlier save…')).toHaveCount(0)
+  expect(new URL(page.url()).pathname).toBe('/add')
+})

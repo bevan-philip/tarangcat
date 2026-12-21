@@ -25,6 +25,10 @@ const ReaderState = S.TaggedUnion({
   Loaded: { post: Post, title: S.String }
 })
 const Reader = S.Struct({ id: S.String, back: S.NullOr(Route), state: ReaderState })
+// A save outlives the form that started it. Once that form's route is left,
+// the save is detached: it still blocks other saves and refreshes, but its
+// result no longer navigates.
+const Save = S.Literals(['idle', 'saving', 'detached'])
 const Feeds = S.Record(S.String, Follow)
 const Starred = S.Array(StarredPost)
 const Names = S.Array(S.String)
@@ -35,7 +39,7 @@ export const Model = S.Struct({
   reader: S.NullOr(Reader),
   articlePending: S.Record(S.String, S.Number),
   articleErrors: S.Record(S.String, S.Struct({ flags: Flags, message: S.String })),
-  draft: S.NullOr(Draft), saving: S.Boolean, saveHere: S.Boolean, editError: S.NullOr(S.String), emojiOpen: S.Boolean,
+  draft: S.NullOr(Draft), save: Save, editError: S.NullOr(S.String), emojiOpen: S.Boolean,
   categories: S.NullOr(Names), categoryError: S.NullOr(S.String),
   bulk: S.NullOr(Bulk), bulkBusy: S.Boolean
 })

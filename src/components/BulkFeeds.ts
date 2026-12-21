@@ -1,8 +1,8 @@
 import type * as Html from 'effect/ui/html/Html'
 import { categoryOf } from '../app/routes'
-import { categoryLoadError, Importances } from '../app/categories'
+import { categoryLoadError, importanceOf, Importances } from '../app/categories'
 import { Msg, type Model } from '../app/model'
-import type { Follow } from '../data/types'
+import type { Follow, Importance } from '../data/types'
 
 type Bulk = NonNullable<Model['bulk']>
 
@@ -31,7 +31,10 @@ function operationFields(h: Html.H<Msg>, m: Model, bulk: Bulk) {
     bulk.operation === 'importance' && h.div.children(
       h.label.attr('for', 'bulk-importance').children('Importance'),
       h.select.id('bulk-importance').value(String(bulk.importance))
-        .on('input', ({ value }) => Msg.ChangeBulk({ importance: Number(value) }))
+        .on('input', ({ value }) => {
+          const importance = importanceOf(value)
+          if (importance !== undefined) return Msg.ChangeBulk({ importance })
+        })
         .children(Importances.map(([value, label, icon]) =>
           h.option.attr('value', String(value)).children(`${icon} ${label}`)))
     ),
@@ -73,7 +76,7 @@ function bulkPanel(h: Html.H<Msg>, m: Model, bulk: Bulk, feeds: readonly Follow[
   )
 }
 
-export function bulkFeeds(h: Html.H<Msg>, m: Model, bulk: Bulk | null, frequency: number, feeds: readonly Follow[]) {
+export function bulkFeeds(h: Html.H<Msg>, m: Model, bulk: Bulk | null, frequency: Importance, feeds: readonly Follow[]) {
   const category = categoryOf(m.route)
   return h.section.class('bulk-feeds').key(`bulk-${category}-${frequency}`).children(
     h.button.attrs({ type: 'button', 'aria-expanded': `${!!bulk}`, 'aria-controls': 'bulk-panel' })

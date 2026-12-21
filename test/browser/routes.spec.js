@@ -46,3 +46,16 @@ test('category URLs round-trip through browser history, reload and add prefill',
   await expect(page.getByLabel('Category', { exact: true })).toHaveValue(name)
   await expect(page.getByLabel('Importance')).toHaveValue('1')
 })
+
+test('an importance that is not a tier is dropped from the URL', async ({ page }) => {
+  const feeds = [{
+    pk: 1, name: 'Daily feed', url: 'https://example.test/feed', category: { pk: 1, name: 'News' },
+    refresh_interval: 3600, articles: []
+  }]
+  await page.route('**/tarang/v1/summary', route => route.fulfill({ json: { feeds } }))
+  await page.route('https://example.test/**', route => route.abort())
+  await page.goto('/tag/News?importance=3')
+  await expect(page).toHaveURL('/tag/News')
+  await expect(page.locator('a.url')).toHaveText('Daily feed')
+  await expect(page.locator('#imps li.active')).toHaveText('🌄 Frequent')
+})

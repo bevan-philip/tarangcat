@@ -8,7 +8,7 @@ import { Msg, type Model } from '../app/model'
 import { categoryOf, categoryRoute, isList, Route } from '../app/routes'
 import { images, svg } from '../assets'
 import { HOME_CATEGORY } from '../data/tarang'
-import type { Follow, Post } from '../data/types'
+import { Importance, type Follow, type Post } from '../data/types'
 import { articleError, articleEvents, articleLink, refreshAlert, starButton } from '../reader/Controls'
 import { articleLabel } from '../reader/sanitization'
 import { bulkFeeds, feedSelection } from './BulkFeeds'
@@ -38,17 +38,13 @@ function inCategory(feed: Follow, tag: string) {
 }
 
 // Keep the active frequency pinned even when a bulk edit moves its last feed away.
-function frequencyFor(m: Model) {
+function frequencyFor(m: Model): Importance {
   if (isList(m.route) && m.route.search.importance !== undefined) return m.route.search.importance
   const category = categoryOf(m.route)
   if (m.bulk?.category === category) return m.bulk.frequency
-  let first = Infinity
-  for (const feed of Object.values(m.all)) {
-    if (!inCategory(feed, category)) continue
-    if (feed.importance === 0) return 0
-    first = Math.min(first, feed.importance)
-  }
-  return Number.isFinite(first) ? first : 0
+  const used = new Set<Importance>()
+  for (const feed of Object.values(m.all)) if (inCategory(feed, category)) used.add(feed.importance)
+  return Importance.literals.find(importance => used.has(importance)) ?? 0
 }
 
 export function addLink(m: Model): string {
@@ -59,11 +55,11 @@ export function addLink(m: Model): string {
 
 type FeedRow = Follow & { readonly time: number }
 
-function listData(m: Model, frequency: number) {
+function listData(m: Model, frequency: Importance) {
   const date = m.settings['mode-updates'] === 'updatedAt' ? 'updatedAt' : 'publishedAt'
   const category = categoryOf(m.route)
   const feeds: FeedRow[] = []
-  const frequencies = new Set([0])
+  const frequencies = new Set<Importance>([0])
   const latest = new Map<string, number>()
   for (const feed of Object.values(m.all)) {
     if (feed.importance === 0) {
@@ -181,7 +177,7 @@ function sortMenu(h: Html.H<Msg>, m: Model) {
   )
 }
 
-function importanceTabs(h: Html.H<Msg>, tag: string, frequency: number, available: Set<number>) {
+function importanceTabs(h: Html.H<Msg>, tag: string, frequency: Importance, available: Set<Importance>) {
   return h.div.id('imps').children(h.ul(Importances.map(([value, label, icon]) =>
     value === frequency ? h.li.class('active').children(`${icon} ${label}`) :
       available.has(value) && h.li(`${icon} `,

@@ -1,5 +1,5 @@
 import type * as Html from 'effect/ui/html/Html'
-import { categoryLoadError, Importances } from '../app/categories'
+import { categoryLoadError, importanceOf, Importances } from '../app/categories'
 import { Msg, type Draft, type Model } from '../app/model'
 import { webp } from '../assets'
 import { HOME_CATEGORY } from '../data/tarang'
@@ -59,7 +59,10 @@ function fields(h: Html.H<Msg>, m: Model, draft: typeof Draft.Type) {
     h.div(
       h.label('Importance').attr('for', 'importance'),
       h.select.id('importance').attr('name', 'importance').value(String(draft.importance))
-        .on('change', ({ value }) => Msg.ChangeDraft({ importance: Number(value) }))
+        .on('change', ({ value }) => {
+          const importance = importanceOf(value)
+          if (importance !== undefined) return Msg.ChangeDraft({ importance })
+        })
         .children(Importances.map(([value, name, icon, hint]) =>
           h.option(`${icon} ${name} — ${hint}`).attr('value', String(value)))),
       h.p("Only 'Real-time' follows will highlight the tab when there are updates.").class('note')

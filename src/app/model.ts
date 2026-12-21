@@ -1,17 +1,17 @@
 import * as S from 'effect/Schema'
 import * as UiSchema from 'effect/ui/UiSchema'
-import { Follow, Post, StarredPost } from '../data/types'
+import { Follow, Importance, Post, StarredPost } from '../data/types'
 import { Route } from './routes'
 
 export const Settings = S.Record(S.String, S.String)
 export const Draft = S.Struct({
-  url: S.String, title: S.String, category: S.String, feed: S.String, importance: S.Number
+  url: S.String, title: S.String, category: S.String, feed: S.String, importance: Importance
 })
 const Operation = S.Literals(['importance', 'category', 'delete'])
 const Selection = S.Record(S.String, S.Boolean)
 export const Bulk = S.Struct({
-  category: S.String, frequency: S.Number, selected: Selection,
-  operation: Operation, importance: S.Number, destination: S.String, message: S.String
+  category: S.String, frequency: Importance, selected: Selection,
+  operation: Operation, importance: Importance, destination: S.String, message: S.String
 })
 // The two article writes. Marking as read never clears the flag.
 export const ArticleWrite = S.TaggedUnion({ MarkRead: {}, SetStar: { starred: S.Boolean } })
@@ -75,15 +75,15 @@ export const Msg = UiSchema.TaggedEnum({
   RetryEdit: {}, EditLoaded: { draft: Draft }, EditFailed: { error: S.String },
   ChangeDraft: {
     url: S.optionalKey(S.String), title: S.optionalKey(S.String), category: S.optionalKey(S.String),
-    importance: S.optionalKey(S.Number)
+    importance: S.optionalKey(Importance)
   },
   ToggleEmoji: {}, PickEmoji: { value: S.String }, SubmitFeed: {}, DeleteFeed: {},
   FeedSaved: { route: Route }, SaveCancelled: {}, SaveFailed: { message: S.String },
   RetryCategories: {}, CategoriesLoaded: { names: Names }, CategoriesFailed: {},
-  OpenBulk: { category: S.String, frequency: S.Number }, CloseBulk: {},
+  OpenBulk: { category: S.String, frequency: Importance }, CloseBulk: {},
   ChangeBulk: {
     selected: S.optionalKey(Selection), destination: S.optionalKey(S.String),
-    operation: S.optionalKey(Operation), importance: S.optionalKey(S.Number)
+    operation: S.optionalKey(Operation), importance: S.optionalKey(Importance)
   },
   ApplyBulk: {}, BulkCancelled: {},
   BulkFinished: { bulk: Bulk, succeeded: Names, failed: Names, message: S.String }

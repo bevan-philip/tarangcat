@@ -1,9 +1,11 @@
 import * as S from 'effect/Schema'
 import * as R from 'effect/ui/Route'
 import { HOME_CATEGORY } from '../data/tarang'
+import { Importance } from '../data/types'
 
 const id = S.String.check(S.isPattern(/^\d+$/))
-const importance = S.optionalKey(S.Finite)
+// Any other importance is dropped from the URL.
+const importance = S.optionalKey(Importance)
 const tag = S.optionalKey(S.String)
 
 export const Route = R.union({
@@ -26,7 +28,7 @@ export function categoryOf(route: Route) {
   return (route._tag === 'Home' && route.search.tag) || HOME_CATEGORY
 }
 
-export function categoryRoute(tag: string, importance?: number) {
+export function categoryRoute(tag: string, importance?: Importance) {
   const search = importance === undefined ? {} : { importance }
   // Browsers normalize dot segments even if percent-encoded. Keep these names in search.
   return tag === '.' || tag === '..'
@@ -34,6 +36,6 @@ export function categoryRoute(tag: string, importance?: number) {
     : Route.Tag({ params: { tag }, search })
 }
 
-export function feedRoute({ category, importance }: { category?: string, importance: number }) {
+export function feedRoute({ category, importance }: { category?: string, importance: Importance }) {
   return categoryRoute(category?.trim() || HOME_CATEGORY, importance)
 }

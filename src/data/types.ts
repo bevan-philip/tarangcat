@@ -53,6 +53,10 @@ export const WireFeedDetail = Schema.Struct({
   feed: Schema.Struct({ ...feed, category_id: Schema.NullOr(Schema.Int) })
 })
 
+/** Fraidycat's five follow tiers, from real-time to rarely. Ascending. */
+export const Importance = Schema.Literals([0, 1, 7, 30, 365])
+export type Importance = typeof Importance.Type
+
 /** Client model: IDs are strings and dates are ready for comparison and display. */
 export const Post = Schema.Struct({
   id: Schema.String,
@@ -78,7 +82,7 @@ export const Follow = Schema.Struct({
   title: Schema.String,
   /** Absent when Tarang has no category; shown on the home tab. */
   category: Schema.optionalKey(Schema.String),
-  importance: Schema.Number,
+  importance: Importance,
   fetchesContent: Schema.Boolean,
   posts: Schema.Array(Post),
   activity: Schema.Array(Schema.Number)

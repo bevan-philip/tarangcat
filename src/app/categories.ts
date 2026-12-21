@@ -1,5 +1,5 @@
 import { HOME_CATEGORY as HOME } from '../data/tarang'
-import type { Follow } from '../data/types'
+import { Importance, type Follow } from '../data/types'
 
 export function visibleCategories(follows: Readonly<Record<string, Follow>>) {
   const used = new Set(Object.values(follows).map(follow => follow.category || HOME))
@@ -16,4 +16,9 @@ export const Importances = [
   [7, 'Occasional', '🐇', 'For when I have free time.'],
   [30, 'Sometime', '🍊', 'Maintaining a mild curiosity here.'],
   [365, 'Rarely', '☂', "Not very active. Or, just don't lose this."]
-] as const
+] as const satisfies readonly (readonly [Importance, string, string, string])[]
+
+/** Reads an importance from a select's value. */
+export function importanceOf(value: string): Importance | undefined {
+  return Importance.literals.find(importance => String(importance) === value)
+}

@@ -28,6 +28,8 @@ const Reader = S.Struct({ id: S.String, back: S.NullOr(Route), state: ReaderStat
 // the save is detached: it still blocks other saves and refreshes, but its
 // result no longer navigates.
 const Save = S.Literals(['idle', 'saving', 'detached'])
+// Add starts Ready with a prefilled draft. Edit loads its draft first.
+const Form = S.TaggedUnion({ Loading: {}, Failed: { error: S.String }, Ready: { draft: Draft } })
 const Feeds = S.Record(S.String, Follow)
 const Starred = S.Array(StarredPost)
 const Names = S.Array(S.String)
@@ -38,7 +40,7 @@ export const Model = S.Struct({
   reader: S.NullOr(Reader),
   articlePending: S.Record(S.String, S.Number),
   articleErrors: S.Record(S.String, S.Struct({ flags: Flags, message: S.String })),
-  draft: S.NullOr(Draft), save: Save, editError: S.NullOr(S.String), emojiOpen: S.Boolean,
+  form: S.NullOr(Form), save: Save, emojiOpen: S.Boolean,
   categories: S.NullOr(Names), categoryError: S.NullOr(S.String),
   // bulkBusy outlives the panel, which cannot reopen until the run finishes.
   // An open panel is therefore pending exactly when bulkBusy is set.

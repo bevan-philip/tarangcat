@@ -6,7 +6,7 @@ import type { Post } from '../data/types'
 import { Alert, SaveSettings } from './browser'
 import { visibleCategories } from './categories'
 import { ApplyBulk, bulkChange, LoadCategories, LoadEdit, LoadReader, Refresh, SaveFeed, WriteArticle } from './commands'
-import type { Flags, Model, Msg } from './model'
+import type { Draft, Flags, Model, Msg } from './model'
 import { isList, Route } from './routes'
 
 type Step = Component.Step<Model, Msg, never>
@@ -27,11 +27,11 @@ function routeState(route: Route, previous?: Route, save: Model['save'] = 'idle'
     reader: route._tag === 'View' ? {
       id: route.params.id, back, state: { _tag: 'Loading', confirmed: null } as const
     } : null,
-    draft: add ? {
+    form: add ? { _tag: 'Ready', draft: {
       url: add.url ?? '', title: add.title ?? '', feed: '', importance: add.importance ?? 0,
       category: add.tag === HOME_CATEGORY ? '' : add.tag ?? ''
-    } : null,
-    editError: null, emojiOpen: false, save: save === 'idle' ? save : 'detached' as const, bulk: null, categoryError: null, categories: null
+    } } as const : route._tag === 'Edit' ? { _tag: 'Loading' } as const : null,
+    emojiOpen: false, save: save === 'idle' ? save : 'detached' as const, bulk: null, categoryError: null, categories: null
   }
 }
 
@@ -49,6 +49,11 @@ export function loadPage(m: Model) {
     case 'View': return [LoadReader.make({ id: m.route.params.id, all: m.all })]
     default: return refresh(m)
   }
+}
+
+function changeDraft($: Step, change: (draft: typeof Draft.Type) => typeof Draft.Type, patch: Partial<Model> = {}) {
+  const { form } = $.model
+  return form?._tag === 'Ready' ? $.evolve({ ...patch, form: { ...form, draft: change(form.draft) } }) : $
 }
 
 function writeArticle($: Step, id: string, flags: typeof Flags.Type) {
@@ -142,22 +147,22 @@ export function update($: Step, msg: Msg) {
       const next = settleArticle(m, msg)
       return $.set(next).run(...refresh(next))
     }
-    case 'RetryEdit': return $.evolve({ editError: null }).run(...loadPage(m))
-    case 'EditFailed': return $.evolve({ editError: msg.error })
-    case 'EditLoaded': return $.evolve({ draft: msg.draft, categories: m.summaryLoaded ? visibleCategories(m.all) : null })
+    case 'RetryEdit': return m.form?._tag === 'Failed' ? $.evolve({ form: { _tag: 'Loading' } }).run(...loadPage(m)) : $
+    case 'EditFailed': return m.form?._tag === 'Loading' ? $.evolve({ form: { _tag: 'Failed', error: msg.error } }) : $
+    case 'EditLoaded': return m.form?._tag !== 'Loading' ? $ : $.evolve({ form: { _tag: 'Ready', draft: msg.draft }, categories: m.summaryLoaded ? visibleCategories(m.all) : null })
       .run(...(m.summaryLoaded ? [] : [LoadCategories.make({ usedOnly: true })]))
     case 'ChangeDraft': {
       const { _tag, ...patch } = msg
-      return m.draft ? $.evolve({ draft: { ...m.draft, ...patch } }) : $
+      return changeDraft($, draft => ({ ...draft, ...patch }))
     }
     case 'ToggleEmoji': return $.evolve({ emojiOpen: !m.emojiOpen })
-    case 'PickEmoji': return m.draft ? $.evolve({ emojiOpen: false, draft: { ...m.draft, category: msg.value } }) : $
+    case 'PickEmoji': return changeDraft($, draft => ({ ...draft, category: msg.value }), { emojiOpen: false })
     case 'SubmitFeed':
     case 'DeleteFeed': {
-      if (m.save !== 'idle' || !m.draft) return $
+      if (m.save !== 'idle' || m.form?._tag !== 'Ready') return $
       const id = m.route._tag === 'Edit' ? m.route.params.id : ''
       return $.evolve({ save: 'saving' }).run(
-        Command.interrupt(Refresh), SaveFeed.make({ id, draft: m.draft, remove: msg._tag === 'DeleteFeed' })
+        Command.interrupt(Refresh), SaveFeed.make({ id, draft: m.form.draft, remove: msg._tag === 'DeleteFeed' })
       )
     }
     case 'SaveFailed':

@@ -1,6 +1,6 @@
 import type * as Html from 'effect/ui/html/Html'
 import { Importances } from '../app/categories'
-import { Msg, type Model } from '../app/model'
+import { Msg, type Draft, type Model } from '../app/model'
 import { webp } from '../assets'
 import { HOME_CATEGORY } from '../data/tarang'
 
@@ -43,7 +43,7 @@ function categoryField(h: Html.H<Msg>, m: Model, category: string) {
   )
 }
 
-function fields(h: Html.H<Msg>, m: Model, draft: NonNullable<Model['draft']>) {
+function fields(h: Html.H<Msg>, m: Model, draft: typeof Draft.Type) {
   const adding = m.route._tag === 'Add'
   const urlId = adding ? 'url' : 'website-url'
   return h.form.class('follow').on('submit', Msg.SubmitFeed()).children(
@@ -85,14 +85,15 @@ export function feedForm(h: Html.H<Msg>, m: Model) {
       h.h2('Add a Follow'),
       h.p('What feed do you want to follow?'),
       h.p(h.em(discovery)).class('note'),
-      m.draft && fields(h, m, m.draft)
+      m.form?._tag === 'Ready' && fields(h, m, m.form.draft)
     )
   }
+  const { form } = m
   return h.div.id('edit-feed').key(`edit-feed-${m.route.params.id}`).children(
     h.h2('Edit a Follow'),
-    m.draft ? h.div(h.p('Subscription URL: ', h.code(m.draft.feed)), fields(h, m, m.draft))
-      : m.editError ? h.div(
-        h.p(m.editError).attr('role', 'alert'),
+    form?._tag === 'Ready' ? h.div(h.p('Subscription URL: ', h.code(form.draft.feed)), fields(h, m, form.draft))
+      : form?._tag === 'Failed' ? h.div(
+        h.p(form.error).attr('role', 'alert'),
         h.button('Try again').on('click', Msg.RetryEdit())
       ) : h.p('Loading feed…').attr('role', 'status')
   )

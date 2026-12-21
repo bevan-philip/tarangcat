@@ -50,7 +50,8 @@ Bulk moves can also target unused categories, from their own query. A failed
 reread keeps offering the categories already loaded.
 
 Summary previews show up to ten articles per feed. Missing titles fall back to
-safe excerpts, using bounded article requests only when the preview lacks text.
+safe excerpts, using bounded article requests only when the preview lacks text,
+once per article while it stays in a preview.
 The [reader](reader.md) loads cached content directly, even for bookmarked
 articles outside the summary. A scoped mount renders sanitized HTML. Closing
 the reader releases the open article. OPML and activity sparklines remain deferred.

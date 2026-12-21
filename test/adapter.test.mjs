@@ -301,13 +301,14 @@ test('titleless content fallback fetches only displayed previews that lack a sum
   articles[2].title = '  '
   articles[2].summary = '  '
   const details = []
+  let failures = 1
   const run = withRequest(async url => {
     if (url.endsWith('/summary')) return jsonResponse({ categories: [], feeds: [{
       pk: 42, name: 'Example', url: 'https://example.test/feed', category: null,
       refresh_interval: 300, articles }] })
     const id = Number(url.split('/').pop())
     details.push(id)
-    return id === 4 ? jsonResponse({}, 503)
+    return id === 4 && failures-- > 0 ? jsonResponse({}, 503)
       : jsonResponse({ ...articles[id - 1], content: '<p>Cached content</p>' })
   })
   const posts = (await run(api => api.fetchSummary()))['42'].posts
@@ -317,6 +318,24 @@ test('titleless content fallback fetches only displayed previews that lack a sum
   assert.equal(posts[2].content, '<p>Cached content</p>')
   assert.equal(posts[3].content, '')
   assert.equal(posts[10].content, '')
+
+  // A refresh reuses fetched text and retries only the failure.
+  details.length = 0
+  const again = (await run(api => api.fetchSummary()))['42'].posts
+  assert.deepEqual(details, [4])
+  assert.equal(again[2].content, '<p>Cached content</p>')
+  assert.equal(again[3].content, '<p>Cached content</p>')
+
+  // Text is kept only for previews the latest summary still shows: article 3
+  // leaves the previews, then comes back and is fetched again.
+  const [third] = articles.splice(2, 1)
+  details.length = 0
+  await run(api => api.fetchSummary())
+  assert.deepEqual(details, [11])
+  articles.splice(2, 0, third)
+  details.length = 0
+  await run(api => api.fetchSummary())
+  assert.deepEqual(details, [3])
 })
 
 test('editFollow updates, clears, and can omit the website URL independently', async () => {

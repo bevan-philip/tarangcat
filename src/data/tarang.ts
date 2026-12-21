@@ -139,9 +139,14 @@ export function makeTarang(request: typeof fetch) {
     return { post: { ...toPost(article), content: article.content ?? '' }, feedId: FeedId.make(String(article.feed)) }
   })
 
+  // Text for untitled previews to be labelled from, by article. A summary
+  // fetches it once while the article stays in a preview, not on every refresh.
+  let fallbackText = new Map<ArticleId, Pick<Post, 'summary' | 'content'>>()
+
   const fetchSummary = Effect.fn(function* () {
     const wire = yield* json(WireSummary, '/tarang/v1/summary')
     const follows: Record<FeedId, Follow> = {}
+    const kept = new Map<ArticleId, Pick<Post, 'summary' | 'content'>>()
     const fallbacks: Effect.Effect<void>[] = []
     for (const feed of wire.feeds) {
       const follow = toFollow(feed)
@@ -149,15 +154,24 @@ export function makeTarang(request: typeof fetch) {
       // Only enrich visible previews. Unavailable articles must not hide the feed.
       for (const [index, post] of follow.posts.slice(0, 10).entries()) {
         if (post.title || post.summary?.trim()) continue
+        const known = fallbackText.get(post.id)
+        if (known) {
+          kept.set(post.id, known)
+          follow.posts[index] = { ...post, ...known }
+          continue
+        }
         fallbacks.push(fetchArticle(post.id).pipe(
           Effect.map(({ post: full }) => {
-            follow.posts[index] = { ...post, summary: full.summary, content: full.content }
+            const text = { summary: full.summary, content: full.content }
+            kept.set(post.id, text)
+            follow.posts[index] = { ...post, ...text }
           }),
           Effect.ignore
         ))
       }
     }
     yield* Effect.all(fallbacks, { concurrency: 6, discard: true })
+    fallbackText = kept
     return follows
   })
 

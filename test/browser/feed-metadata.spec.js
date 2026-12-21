@@ -39,7 +39,7 @@ test('discovery-based add uses Tarang metadata and automatic titles', async ({ p
   })
   await page.route('**/tarang/v1/feed/42', route => route.fulfill({ json: detail(current) }))
 
-  await page.goto('/#!/add')
+  await page.goto('/add')
   await expect(page.locator('#add-feed .note').filter({ hasText: 'Tarang discovers the feed automatically.' }).last()).toBeVisible()
   await page.getByLabel('URL', { exact: true }).fill('https://example.test/homepage')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -73,7 +73,7 @@ test('editing and clearing the website URL preserves the subscription URL', asyn
     return route.fulfill({ json: detail(current) })
   })
 
-  await page.goto('/#!/edit/42')
+  await page.goto('/edit/42')
   await expect(page.getByLabel('Website URL', { exact: true })).toHaveValue(websiteUrl)
   await expect(page.getByText(subscriptionUrl, { exact: true })).toBeVisible()
 
@@ -82,7 +82,7 @@ test('editing and clearing the website URL preserves the subscription URL', asyn
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('a.url')).toHaveAttribute('href', editedWebsite)
 
-  await page.goto('/#!/edit/42')
+  await page.goto('/edit/42')
   await expect(page.getByLabel('Website URL', { exact: true })).toHaveValue(editedWebsite)
   await page.getByLabel('Website URL', { exact: true }).fill('')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -109,7 +109,7 @@ test('a discovery error is shown and leaves the add form usable', async ({ page 
     message = dialog.message()
     await dialog.accept()
   })
-  await page.goto('/#!/add')
+  await page.goto('/add')
   const url = page.getByLabel('URL', { exact: true })
   await url.fill('https://example.test/homepage')
   await page.getByRole('button', { name: 'Save', exact: true }).click()

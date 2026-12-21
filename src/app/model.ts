@@ -17,7 +17,7 @@ export const Bulk = S.Struct({
 export const Flags = S.Struct({ is_read: S.optionalKey(S.Boolean), is_starred: S.optionalKey(S.Boolean) })
 const Confirmed = S.Struct({ is_read: S.Boolean, is_starred: S.Boolean })
 const Reader = S.Struct({
-  id: S.String, post: S.NullOr(Post), title: S.String, back: S.String, error: S.NullOr(S.String),
+  id: S.String, post: S.NullOr(Post), title: S.String, back: S.NullOr(Route), error: S.NullOr(S.String),
   // Only needed while a GET can race a PATCH for the same open article.
   confirmed: S.NullOr(Confirmed)
 })
@@ -28,7 +28,7 @@ export const Model = S.Struct({
   route: Route, settings: Settings, now: S.Number,
   all: Feeds, summaryLoaded: S.Boolean, starred: S.NullOr(Starred), refreshError: S.NullOr(S.String),
   sortOpen: S.Boolean, expanded: Selection,
-  reader: S.NullOr(Reader), readerReturn: S.String,
+  reader: S.NullOr(Reader),
   articlePending: S.Record(S.String, S.Number),
   articleErrors: S.Record(S.String, S.Struct({ flags: Flags, message: S.String })),
   draft: S.NullOr(Draft), saving: S.Boolean, saveHere: S.Boolean, editError: S.NullOr(S.String), emojiOpen: S.Boolean,
@@ -39,11 +39,11 @@ export type Model = typeof Model.Type
 
 const setting = { name: S.String, value: S.String }
 export const Msg = UiSchema.TaggedEnum({
-  Navigate: { path: S.String }, RouteChanged: { route: Route },
+  Navigate: { route: Route }, RouteChanged: { route: Route },
   Refresh: {}, SummaryLoaded: { all: Feeds, now: S.Number }, StarredLoaded: { posts: Starred }, RefreshFailed: {},
   Setting: setting, ReaderSetting: setting, ToggleSort: {}, ToggleFeed: { id: S.String },
-  OpenArticle: { id: S.String, back: S.String }, RetryReader: {},
-  ReaderLoaded: { post: Post, title: S.String, back: S.String }, ReaderFailed: { error: S.String },
+  RetryReader: {},
+  ReaderLoaded: { post: Post, title: S.String, back: Route }, ReaderFailed: { error: S.String },
   WriteArticle: { id: S.String, flags: Flags },
   ArticleSaved: { id: S.String, result: Confirmed }, ArticleFailed: { id: S.String, flags: Flags },
   RetryEdit: {}, EditLoaded: { draft: Draft }, EditFailed: { error: S.String },
@@ -52,7 +52,7 @@ export const Msg = UiSchema.TaggedEnum({
     importance: S.optionalKey(S.Number)
   },
   ToggleEmoji: {}, PickEmoji: { value: S.String }, SubmitFeed: {}, DeleteFeed: {},
-  FeedSaved: { path: S.String }, SaveCancelled: {}, SaveFailed: { message: S.String },
+  FeedSaved: { route: Route }, SaveCancelled: {}, SaveFailed: { message: S.String },
   RetryCategories: {}, CategoriesLoaded: { names: Names }, CategoriesFailed: {},
   OpenBulk: { category: S.String, frequency: S.Number }, CloseBulk: {},
   ChangeBulk: {

@@ -7,7 +7,7 @@ import { HOME_CATEGORY, Tarang } from '../data/tarang'
 import { Follow } from '../data/types'
 import { visibleCategories } from './categories'
 import { Bulk, Draft, Flags, Msg } from './model'
-import { tagPath } from './routes'
+import { feedRoute, Route } from './routes'
 
 // Only reads switch on navigation. All writes belong to the root component,
 // so leaving the page that issued one does not interrupt it.
@@ -33,7 +33,7 @@ export class LoadReader extends Command.Service<LoadReader>()('LoadReader', {
       const { post, feedId } = yield* api.fetchArticle(id)
       // A missing feed label must not make the article unreadable.
       const feed = all[feedId] ?? (yield* api.fetchFollow(feedId).pipe(Effect.orElseSucceed(() => null)))
-      return Msg.ReaderLoaded({ post, title: feed?.title ?? '', back: feed ? tagPath(feed) : '/' })
+      return Msg.ReaderLoaded({ post, title: feed?.title ?? '', back: feed ? feedRoute(feed) : Route.Home() })
     }).pipe(Effect.catch(error => Effect.succeed(Msg.ReaderFailed({ error: error.status === 404
       ? 'This article is no longer available in Tarang.'
       : 'The article could not be loaded. Check the connection to Tarang and try again.' }))))
@@ -88,15 +88,15 @@ export class SaveFeed extends Command.Service<SaveFeed>()('SaveFeed', {
       if (remove) {
         if (!window.confirm(`Delete ${draft.title || draft.url}?\n(${draft.url})`)) return Msg.SaveCancelled()
         yield* api.removeFollow(id)
-        return Msg.FeedSaved({ path: '/' })
+        return Msg.FeedSaved({ route: Route.Home() })
       }
       if (id) {
         yield* api.editFollow(id, draft)
-        return Msg.FeedSaved({ path: tagPath(draft) })
+        return Msg.FeedSaved({ route: feedRoute(draft) })
       }
       // Discovery may change both the website and the title. Use the saved feed.
       const created = yield* api.addFollow(draft)
-      return Msg.FeedSaved({ path: tagPath(yield* api.fetchFollow(created)) })
+      return Msg.FeedSaved({ route: feedRoute(yield* api.fetchFollow(created)) })
     }).pipe(Effect.catch(error => Effect.succeed(Msg.SaveFailed({ message: error.message }))))
   }))
 }

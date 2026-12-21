@@ -1,6 +1,6 @@
 # Architecture
 
-Tarangcat is a static TypeScript browser app. `src/main.ts` mounts one persistent
+Tarangcat is a TypeScript browser app. `src/main.ts` mounts one persistent
 [Effect UI](https://ui.effect.website/) component with `BrowserHost` and provides
 the Tarang service to its command layers. Effect UI is experimental; `effect`
 is pinned to an exact version. Check the browser suite when upgrading it.
@@ -23,8 +23,11 @@ leaves the settings usable for the session.
 
 ## Navigation and refresh
 
-`src/app/routes.ts` preserves `#!/` bookmarks and the `#!/add?url=…` bookmarklet.
-A hash-change subscription handles links, Back and Forward without server routes.
+`src/app/routes.ts` defines the path and query schemas for Effect UI's browser
+router. Internal links, Back and Forward update the model without replacing the
+document. Direct visits and reloads use the same paths, such as `/view/42`,
+`/tag/News?importance=1` and `/add?url=…`; `serve.mjs` serves the application
+shell for these routes. Keep its route list in sync when adding pages.
 Feed and starred lists refresh on entry, every minute, on focus and when the
 page becomes visible. These subscriptions stop outside list routes. Tarang's
 scheduler fetches the actual feeds independently of the browser.

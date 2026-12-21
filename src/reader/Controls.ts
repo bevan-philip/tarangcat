@@ -4,6 +4,7 @@ import * as Stream from 'effect/Stream'
 import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { Msg, type Model } from '../app/model'
+import { Route } from '../app/routes'
 import type { Post } from '../data/types'
 import { articleLabel, safeUrl } from './sanitization'
 
@@ -35,15 +36,15 @@ export const articleEvents = Mount.makeStream('ArticleEvents', {}, (node: HTMLEl
       if (!(event.target instanceof Element)) return
       const link = event.target.closest<HTMLAnchorElement>('a[data-article]')
       if (!link) return
-      const { article: id, back, read } = link.dataset
+      const { article: id, read } = link.dataset
       if (!id) return
       if (event.type === 'auxclick') {
         if (event.button !== 1) return
-      } else if (back !== undefined) {
+      } else if (link.classList.contains('article-link')) {
         if (event.defaultPrevented || event.button !== 0) return
         if (!(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) {
           event.preventDefault()
-          Queue.offerUnsafe(queue, Msg.OpenArticle({ id, back }))
+          Queue.offerUnsafe(queue, Msg.Navigate({ route: Route.View({ params: { id } }) }))
           return
         }
       }
@@ -79,11 +80,11 @@ function sourceLink(h: Html.H<Msg>, post: Post) {
   })
 }
 
-export function articleLink(h: Html.H<Msg>, _m: Model, post: Post, back = '') {
+export function articleLink(h: Html.H<Msg>, m: Model, post: Post) {
   const label = articleLabel(post)
   return sourceLink(h, post).class('article-link', post.isRead && 'is-read')
-    .attrs({ href: safeUrl(post.url) || `#!/view/${post.id}`, 'data-back': back })
-    .children(back ? label : listLabel(h, label))
+    .attrs({ href: safeUrl(post.url) || Route.View.href({ params: { id: post.id } }) })
+    .children(m.route._tag === 'Starred' ? label : listLabel(h, label))
 }
 
 export function openOriginal(h: Html.H<Msg>, post: Post) {
@@ -104,7 +105,7 @@ export function starred(h: Html.H<Msg>, m: Model) {
       : h.ol.class('starred-list').children(m.starred.map(post => h.li.key(post.id).children(
         starButton(h, m, post),
         h.div(
-          articleLink(h, m, post, '/starred'),
+          articleLink(h, m, post),
           h.p.class('starred-source').children(post.feedTitle, ' · ', post.publishedAt.toLocaleDateString()),
           articleError(h, m, post.id)
         )

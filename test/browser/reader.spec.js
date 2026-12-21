@@ -53,7 +53,7 @@ async function mockApi(page, getSummary = () => summary([article(1), article(2)]
 }
 
 async function openReader(page) {
-  await page.goto('/#!/tag/Outdoors?importance=1')
+  await page.goto('/tag/Outdoors?importance=1')
   await page.getByRole('link', { name: 'Article 1', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Article 1', exact: true })).toBeVisible()
 }
@@ -70,7 +70,7 @@ test('titleless feed entries use safe, bounded summary or content excerpts', asy
     article(4, { title: null, summary: null, content: '' }),
     article(5, { summary: '<p>Do not replace a supplied title.</p>' }),
   ]))
-  await page.goto('/#!/tag/Outdoors?importance=1')
+  await page.goto('/tag/Outdoors?importance=1')
   const links = page.locator('#follows .article-link')
   const link = id => page.locator(`#follows .article-link[href="https://example.test/posts/${id}"]`)
   await expect(links).toHaveCount(5)
@@ -84,7 +84,7 @@ test('titleless feed entries use safe, bounded summary or content excerpts', asy
   expect(await page.evaluate(() => window.injected)).toBeUndefined()
   expect(details.sort()).toEqual(['2', '4'])
   await link(2).click()
-  await expect(page).toHaveURL(/#!\/view\/2$/)
+  await expect(page).toHaveURL('/view/2')
   await expect(page.locator('.reader-content')).toContainText('Content-only fallback.')
 })
 
@@ -93,7 +93,7 @@ test('opens cached content, preserves formatting, and returns to the same catego
   page.on('pageerror', error => errors.push(error.message))
   const requests = await mockApi(page)
   await openReader(page)
-  await expect(page).toHaveURL(/#!\/view\/1$/)
+  await expect(page).toHaveURL('/view/1')
   await expect(page.getByRole('heading', { name: 'Article 1', exact: true })).toBeFocused()
   await expect(page.locator('.reader-content strong')).toHaveText('emphasis')
   await expect(page.locator('.reader-content pre code')).toContainText('fetchSummary')
@@ -101,11 +101,11 @@ test('opens cached content, preserves formatting, and returns to the same catego
   await expect(page.getByRole('img', { name: 'A mountain landscape' })).toHaveAttribute('src', 'https://example.test/landscape.png')
   await expect(page.getByRole('link', { name: 'Open original' })).toHaveAttribute('href', 'https://example.test/posts/1')
   await page.getByRole('link', { name: 'Return to heading' }).click()
-  await expect(page).toHaveURL(/#!\/view\/1$/)
+  await expect(page).toHaveURL('/view/1')
   await expect(page.getByRole('heading', { name: 'Across the landscape' })).toBeFocused()
   expect(requests.filter(url => url.includes('/posts/'))).toEqual([])
   await page.keyboard.press('Escape')
-  await expect(page).toHaveURL(/#!\/tag\/Outdoors\?importance=1$/)
+  await expect(page).toHaveURL('/tag/Outdoors?importance=1')
   await expect(page.locator('.reader-content')).toHaveCount(0)
   await page.getByRole('link', { name: 'Article 2', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Article 2', exact: true })).toBeVisible()
@@ -121,7 +121,7 @@ test('middle-click and modifier-click open the original while Enter opens the re
   const originalUrl = source.href
   await writeFile('dist/original-article.html', '<h1>Original article</h1>')
   await mockApi(page, () => summary([article(1, { url: originalUrl })]))
-  await page.goto('/#!/tag/Outdoors?importance=1')
+  await page.goto('/tag/Outdoors?importance=1')
   const link = page.getByRole('link', { name: 'Article 1', exact: true })
   await expect(link).toHaveAttribute('href', originalUrl)
   for (const options of [{ button: 'middle' }, { modifiers: ['ControlOrMeta'] }]) {
@@ -130,13 +130,13 @@ test('middle-click and modifier-click open the original while Enter opens the re
     const original = await opened
     await expect(original).toHaveURL(originalUrl)
     await expect(original.getByRole('heading', { name: 'Original article' })).toBeVisible()
-    await expect(page).toHaveURL(/#!\/tag\/Outdoors\?importance=1$/)
+    await expect(page).toHaveURL('/tag/Outdoors?importance=1')
     await expect(page.locator('.reader-content')).toHaveCount(0)
     await original.close()
   }
   await link.focus()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/#!\/view\/1$/)
+  await expect(page).toHaveURL('/view/1')
   await expect(page.getByRole('heading', { name: 'Article 1', exact: true })).toBeVisible()
 })
 
@@ -178,15 +178,15 @@ test('handles summary-only, empty, unsafe, and unknown articles', async ({ page 
     article(2, { content: '<script>window.injected = true</script>', summary: null }),
     article(3, { url: 'javascript:alert(1)', content: '<p>Readable content</p>' }),
   ]))
-  await page.goto('/#!/view/1')
+  await page.goto('/view/1')
   await expect(page.getByText('Only a summary is available in the cache.')).toBeVisible()
   await expect(page.getByText('Cached summary text.')).toBeVisible()
-  await page.goto('/#!/view/2')
+  await page.goto('/view/2')
   await expect(page.getByText('No cached content is available', { exact: false })).toBeVisible()
   expect(await page.evaluate(() => window.injected)).toBeUndefined()
-  await page.goto('/#!/view/3')
+  await page.goto('/view/3')
   await expect(page.getByRole('link', { name: 'Open original' })).toHaveCount(0)
-  await page.goto('/#!/view/999')
+  await page.goto('/view/999')
   await expect(page.getByRole('heading', { name: 'Article unavailable' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Back to feeds', exact: false })).toBeVisible()
 })
@@ -200,7 +200,7 @@ test('removes scripts, event handlers, unsafe URLs, embeds, publisher styles, an
     <svg onload="window.injected=true"><a href="javascript:alert(1)">svg</a></svg>
     <p id="reader-content-0">Collision</p><p id="fraidy">Duplicate</p><a href="#fraidy">Footnote</a>`
   await mockApi(page, () => summary([article(1, { content: unsafe })]))
-  await page.goto('/#!/view/1')
+  await page.goto('/view/1')
   await expect(page.getByText('Safe paragraph', { exact: true })).toBeVisible()
   await expect(page.locator('.reader-content script, .reader-content style, .reader-content iframe, .reader-content form, .reader-content input, .reader-content svg')).toHaveCount(0)
   await expect(page.locator('.reader-content [onclick], .reader-content [onerror], .reader-content [style], .reader-content [class]')).toHaveCount(0)
@@ -216,7 +216,7 @@ test('removes scripts, event handlers, unsafe URLs, embeds, publisher styles, an
 test('keeps the open article stable across refresh and recovers from initial API failure', async ({ page }) => {
   let current = null
   await mockApi(page, () => current)
-  await page.goto('/#!/view/1')
+  await page.goto('/view/1')
   await expect(page.getByText('The article could not be loaded.', { exact: false })).toBeVisible()
   current = summary([article(1)])
   await page.getByRole('button', { name: 'Try again' }).click()
@@ -226,14 +226,14 @@ test('keeps the open article stable across refresh and recovers from initial API
   await expect(page.getByRole('heading', { name: 'Article 1', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Back to feeds', exact: false }).click()
   await expect(page.locator('#follows')).toBeVisible()
-  await page.goto('/#!/view/1')
+  await page.goto('/view/1')
   await expect(page.getByRole('heading', { name: 'Article unavailable' })).toBeVisible()
 })
 
 test('reader works when local storage is malformed or blocked', async ({ page }) => {
   await mockApi(page)
   await page.addInitScript(() => localStorage.setItem('tarangcat.settings', 'null'))
-  await page.goto('/#!/view/1')
+  await page.goto('/view/1')
   await expect(page.getByLabel('Reader font')).toHaveValue('serif')
   await page.evaluate(() => {
     Storage.prototype.setItem = () => { throw new Error('Storage unavailable') }
@@ -249,7 +249,7 @@ for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 })
     await mockApi(page, () => summary([article(1, { title: 'A walk along the ridge',
       content: content + '<pre>' + 'wide_code_'.repeat(40) + '</pre>' })]))
-    await page.goto('/#!/view/1')
+    await page.goto('/view/1')
     await page.getByLabel('Reader text size').selectOption('large')
     await expect(page.locator('.reader-content')).toBeVisible()
     expect(await page.getByRole('img', { name: 'A mountain landscape' }).evaluate(img => img.clientWidth <= img.parentElement.clientWidth)).toBe(true)
@@ -272,7 +272,7 @@ test('edit bookmark loads visible categories once and refreshes the summary afte
     return route.fulfill({ json: { id: 42, feed: { pk: 42, name: 'Fresh title',
       url: 'https://example.test/feed', category_id: null, refresh_interval: 3600 }, articles: [] } })
   })
-  await page.goto('/#!/edit/42')
+  await page.goto('/edit/42')
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Fresh title')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByLabel('Title', { exact: true }).fill('Changed title')
@@ -289,7 +289,7 @@ test('reader bookmark resolves an older article without a summary request', asyn
   page.on('request', req => { if (req.url().includes('/tarang/v1/')) requests.push(req.url().split('/tarang/v1/')[1]) })
   await mockApi(page, () => summary([]))
   await page.route('**/tarang/v1/article/99', route => route.fulfill({ json: article(99) }))
-  await page.goto('/#!/view/99')
+  await page.goto('/view/99')
   await expect(page.getByRole('heading', { name: 'Article 99', exact: true })).toBeVisible()
   await expect(page.locator('.reader-content strong')).toHaveText('emphasis')
   expect(requests).toEqual(['article/99', 'feed/42', 'category', 'article/99'])
@@ -299,7 +299,7 @@ test('edit load failures can be retried', async ({ page }) => {
   await mockApi(page)
   let status = 503
   await page.route('**/tarang/v1/feed/42', route => route.fulfill({ status }))
-  await page.goto('/#!/edit/42')
+  await page.goto('/edit/42')
   await expect(page.getByRole('alert')).toHaveText('The feed could not be loaded. Try again.')
   status = 404
   await page.getByRole('button', { name: 'Try again' }).click()
@@ -308,6 +308,18 @@ test('edit load failures can be retried', async ({ page }) => {
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Field notes')
 })
+
+// Navigate within the same running app while the old request is outstanding.
+// page.goto would reload the document and mask a broken interruption policy.
+async function followRoute(page, path) {
+  await page.evaluate(path => {
+    const link = document.createElement('a')
+    link.href = path
+    document.body.append(link)
+    link.click()
+    link.remove()
+  }, path)
+}
 
 test('late article responses cannot replace the current reader', async ({ page }) => {
   await mockApi(page)
@@ -320,11 +332,11 @@ test('late article responses cannot replace the current reader', async ({ page }
     await held
     await route.fulfill({ json: article(1) })
   })
-  await page.goto('/#!/view/1')
+  await page.goto('/view/1')
   await started
   await expect(page.getByRole('heading', { name: 'Loading article…' })).toBeVisible()
   const cancelled = page.waitForEvent('requestfailed', req => req.url().endsWith('/tarang/v1/article/1'))
-  await page.evaluate(() => { window.location.hash = '!/view/2' })
+  await followRoute(page, '/view/2')
   await expect(page.getByRole('heading', { name: 'Article 2', exact: true })).toBeVisible()
   release()
   await cancelled
@@ -344,10 +356,10 @@ test('late feed responses cannot replace a newly opened edit form', async ({ pag
     await route.fulfill({ json: { id: 41, feed: { pk: 41, name: 'Old feed',
       url: 'https://example.test/old', category_id: null, refresh_interval: 300 }, articles: [] } })
   })
-  await page.goto('/#!/edit/41')
+  await page.goto('/edit/41')
   await started
   const cancelled = page.waitForEvent('requestfailed', req => req.url().endsWith('/tarang/v1/feed/41'))
-  await page.evaluate(() => { window.location.hash = '!/edit/42' })
+  await followRoute(page, '/edit/42')
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Field notes')
   await page.getByLabel('Title', { exact: true }).fill('Unsaved change')
   release()

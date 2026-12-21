@@ -4,6 +4,7 @@ import * as Component from 'effect/ui/Component'
 import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { Msg, type Model } from '../app/model'
+import { Route } from '../app/routes'
 import { Post } from '../data/types'
 import { articleError, articleEvents, openOriginal, starButton } from './Controls'
 import { renderArticle } from './sanitization'
@@ -58,18 +59,18 @@ function loadedArticle(h: Html.H<Msg>, m: Model, title: string, post: Post) {
 }
 
 export function reader(h: Html.H<Msg>, m: Model) {
-  const id = m.route.id
-  const current = m.reader?.id === id ? m.reader : null
-  const back = current?.back || '/'
+  const current = m.reader
+  const id = current?.id
+  const back = current?.back ?? Route.Home()
   const font = fonts.find(([key]) => key === m.settings['reader-font'])?.[0] ?? 'serif'
   const size = sizes.find(([key]) => key === m.settings['reader-size'])?.[0] ?? 'medium'
   const theme = themes.find(([key]) => key === m.settings['mode-theme'])?.[0] ?? 'auto'
   return h.main.key(`reader-${id}`).class('reader-shell', `reader-font-${font}`, `reader-size-${size}`)
     .attr('data-loaded', current?.post ? id : '')
-    .on('keydown', ({ key, editable }) => key === 'Escape' && !editable ? Msg.Navigate({ path: back }) : undefined)
+    .on('keydown', ({ key, editable }) => key === 'Escape' && !editable ? Msg.Navigate({ route: back }) : undefined)
     .children(
       h.nav.class('reader-toolbar').attr('aria-label', 'Reader navigation').children(
-        h.a.attr('href', `#!${back}`).children(back === '/starred' ? '← Back to starred articles' : '← Back to feeds'),
+        h.a.attr('href', Route.print(back)).children(back._tag === 'Starred' ? '← Back to starred articles' : '← Back to feeds'),
         h.div.class('reader-controls').attr('aria-label', 'Reading preferences').children(
           preference(h, 'Font', 'Reader font', 'reader-font', fonts, font),
           preference(h, 'Size', 'Reader text size', 'reader-size', sizes, size),

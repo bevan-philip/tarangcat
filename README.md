@@ -15,7 +15,7 @@ Everything here downwards is all LLM-speak. You've been warned.
 
 ## Requirements
 
-Node.js 20.11 or later, pnpm, and a running Tarang instance with the `/tarang/v1` API are required. Tarangcat builds to static files in `dist/`.
+Node.js 20.11 or later, pnpm, and a running Tarang instance with the `/tarang/v1` API are required. `pnpm build` produces `dist/`. Use `pnpm serve` or [configure the server for application routes](docs/deployment.md) so deep links work.
 
 ## Development checks
 

@@ -5,6 +5,7 @@ import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { Importances, visibleCategories } from '../app/categories'
 import { Msg, type Model } from '../app/model'
+import { categoryOf, categoryRoute, isList, Route } from '../app/routes'
 import { images, svg } from '../assets'
 import { HOME_CATEGORY } from '../data/tarang'
 import type { Follow, Post } from '../data/types'
@@ -38,11 +39,12 @@ function inCategory(feed: Follow, tag: string) {
 
 // Keep the active frequency pinned even when a bulk edit moves its last feed away.
 function frequencyFor(m: Model) {
-  if (m.route.importance !== null) return m.route.importance
-  if (m.bulk?.category === m.route.tag) return m.bulk.frequency
+  if (isList(m.route) && m.route.search.importance !== undefined) return m.route.search.importance
+  const category = categoryOf(m.route)
+  if (m.bulk?.category === category) return m.bulk.frequency
   let first = Infinity
   for (const feed of Object.values(m.all)) {
-    if (!inCategory(feed, m.route.tag)) continue
+    if (!inCategory(feed, category)) continue
     if (feed.importance === 0) return 0
     first = Math.min(first, feed.importance)
   }
@@ -50,15 +52,16 @@ function frequencyFor(m: Model) {
 }
 
 export function addLink(m: Model): string {
-  return m.route.page === 'list'
-    ? `#!/add?tag=${encodeURIComponent(m.route.tag)}&importance=${frequencyFor(m)}`
-    : '#!/add'
+  return isList(m.route)
+    ? Route.Add.href({ search: { tag: categoryOf(m.route), importance: frequencyFor(m) } })
+    : Route.Add.href()
 }
 
 type FeedRow = Follow & { readonly time: number }
 
 function listData(m: Model, frequency: number) {
   const date = m.settings['mode-updates'] === 'updatedAt' ? 'updatedAt' : 'publishedAt'
+  const category = categoryOf(m.route)
   const feeds: FeedRow[] = []
   const frequencies = new Set([0])
   const latest = new Map<string, number>()
@@ -69,7 +72,7 @@ function listData(m: Model, frequency: number) {
       for (const post of feed.posts) time = Math.max(time, post[date].getTime())
       latest.set(tag, time)
     }
-    if (!inCategory(feed, m.route.tag)) continue
+    if (!inCategory(feed, category)) continue
     frequencies.add(feed.importance)
     if (feed.importance !== frequency) continue
     // Sort a copy, preserving Fraidycat's reverse input order for equal timestamps.
@@ -137,10 +140,11 @@ const tabScroll = Mount.make('TabScroll', {}, (tabs: HTMLDivElement) =>
   }), close => Effect.sync(close)).pipe(Effect.as(Component.noop)))
 
 function tabs(h: Html.H<Msg>, m: Model, latest: Map<string, number>) {
+  const category = categoryOf(m.route)
   return h.div.id('tags').onMount(tabScroll()).children(
     h.ul.children(visibleCategories(m.all).map(tag =>
       h.li.key(tag).class(ageClass(minutesAgo(latest.get(tag) ?? 0, m.now)), /[\p{L}\p{N}]/u.test(tag) && 'text-category').children(
-        h.a.attr('href', `#!/tag/${encodeURIComponent(tag)}`).class(tag === m.route.tag && 'active').children(tag)
+        h.a.attr('href', Route.print(categoryRoute(tag))).class(tag === category && 'active').children(tag)
       )
     )),
     h.a.class('left').attrs({ href: '#', 'aria-label': 'Scroll categories left' }).children('‹'),
@@ -181,7 +185,7 @@ function importanceTabs(h: Html.H<Msg>, tag: string, frequency: number, availabl
   return h.div.id('imps').children(h.ul(Importances.map(([value, label, icon]) =>
     value === frequency ? h.li.class('active').children(`${icon} ${label}`) :
       available.has(value) && h.li(`${icon} `,
-        h.a.attr('href', `#!/tag/${encodeURIComponent(tag)}?importance=${value}`).children(label))
+        h.a.attr('href', Route.print(categoryRoute(tag, value))).children(label))
   )))
 }
 
@@ -227,7 +231,7 @@ function feedRow(h: Html.H<Msg>, m: Model, bulk: Model['bulk'], feed: FeedRow, d
   const { posts, time } = feed
   const age = minutesAgo(time, m.now)
   const expanded = m.expanded[feed.id] ?? (m.settings['mode-expand'] === 'all')
-  const link = { href: feed.url, target: m.settings['mode-tab'] }
+  const link = { href: feed.url, rel: 'external', target: m.settings['mode-tab'] }
   const id = `follow-${feed.id}`
   return h.li.key(id).class(ageClass(age), !!bulk && 'feed-selectable', bulk?.selected[feed.id] && 'feed-selected').children(
     bulk && feedSelection(h, bulk, feed),
@@ -236,7 +240,7 @@ function feedRow(h: Html.H<Msg>, m: Model, bulk: Model['bulk'], feed: FeedRow, d
       h.a.attrs(link).children(h.img.class('favicon').attrs({ src: favicon(feed.url), width: '20', height: '20' })),
       h.a.class('url').attrs(link).children(feed.title || feed.url),
       time !== 0 && h.span.class('latest').children(ageLabel(age)),
-      h.a.class('edit').attrs({ href: `#!/edit/${feed.id}`, title: 'edit' }).children(h.img.attr('src', images['270f']))
+      h.a.class('edit').attrs({ href: Route.Edit.href({ params: { id: feed.id } }), title: 'edit' }).children(h.img.attr('src', images['270f']))
     ),
     h.div.class('extra', expanded ? 'all' : 'trunc').children(
       posts.length > 0 && h.div.class('post').children(
@@ -261,12 +265,12 @@ function intro(h: Html.H<Msg>, m: Model) {
 export function feedList(h: Html.H<Msg>, m: Model) {
   const frequency = frequencyFor(m)
   const { feeds, frequencies, latest, date } = listData(m, frequency)
-  const bulk = m.bulk?.category === m.route.tag && m.bulk.frequency === frequency ? m.bulk : null
+  const bulk = m.bulk?.category === categoryOf(m.route) && m.bulk.frequency === frequency ? m.bulk : null
   return h.div.id('follows').key('follows').onMount(articleEvents()).children(
     tabs(h, m, latest),
     h.div.class('follow-toolbar').children(
       sortMenu(h, m),
-      importanceTabs(h, m.route.tag, frequency, frequencies),
+      importanceTabs(h, categoryOf(m.route), frequency, frequencies),
       bulkFeeds(h, m, bulk, frequency, feeds)
     ),
     m.refreshError && h.p.attr('role', 'alert').children(

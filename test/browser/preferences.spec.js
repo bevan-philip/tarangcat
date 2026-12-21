@@ -9,7 +9,7 @@ test('settings shows credits in the saved theme without loading feeds', async ({
     requests.push(route.request().url())
     return route.fulfill({ json: summary })
   })
-  await page.goto('/#!/settings')
+  await page.goto('/settings')
   const credits = page.locator('.theme--dark #settings')
   await expect(credits.getByRole('heading', { name: 'tarangcat' })).toBeVisible()
   await expect(credits.getByRole('link', { name: 'Fraidycat' })).toHaveAttribute('href', 'https://github.com/kickscondor/fraidycat')
@@ -22,7 +22,7 @@ test('the add bookmarklet decodes URL, title, category and importance once', asy
   const url = 'https://example.test/feed?q=R%26D&lang=en#part'
   const title = 'Art + science & culture'
   const tag = '🌱 / News'
-  await page.goto(`/#!/add?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&tag=${encodeURIComponent(tag)}&importance=7`)
+  await page.goto(`/add?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&tag=${encodeURIComponent(tag)}&importance=7`)
   await expect(page.getByRole('group', { name: 'Existing categories' })).toBeVisible()
   await expect(page.getByLabel('URL', { exact: true })).toHaveValue(url)
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue(title)
@@ -32,7 +32,7 @@ test('the add bookmarklet decodes URL, title, category and importance once', asy
 
 test('the emoji picker dismisses on outside clicks and replaces only the category', async ({ page }) => {
   await page.route('**/tarang/v1/summary', route => route.fulfill({ json: summary }))
-  await page.goto('/#!/add')
+  await page.goto('/add')
   const toggle = page.locator('a.emoji')
   const picker = page.locator('.emoji-picker')
   const category = page.getByLabel('Category', { exact: true })
@@ -52,7 +52,7 @@ test('the emoji picker dismisses on outside clicks and replaces only the categor
   await expect(category).toHaveValue('🧪')
   await expect(title).toHaveValue('Draft title')
   await expect(importance).toHaveValue('30')
-  await expect(page).toHaveURL(/#!\/add$/)
+  await expect(page).toHaveURL('/add')
 })
 
 test('feed sorting and expansion persist and can be toggled off', async ({ page }) => {

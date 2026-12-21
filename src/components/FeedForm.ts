@@ -44,7 +44,7 @@ function categoryField(h: Html.H<Msg>, m: Model, category: string) {
 }
 
 function fields(h: Html.H<Msg>, m: Model, draft: NonNullable<Model['draft']>) {
-  const adding = m.route.page === 'add'
+  const adding = m.route._tag === 'Add'
   const urlId = adding ? 'url' : 'website-url'
   return h.form.class('follow').on('submit', Msg.SubmitFeed()).children(
     h.div(
@@ -79,7 +79,7 @@ function fields(h: Html.H<Msg>, m: Model, draft: NonNullable<Model['draft']>) {
 }
 
 export function feedForm(h: Html.H<Msg>, m: Model) {
-  if (m.route.page === 'add') {
+  if (m.route._tag !== 'Edit') {
     return h.div.id('add-feed').key('add-feed').children(
       h.h2('Add a Follow'),
       h.p('What feed do you want to follow?'),
@@ -87,7 +87,7 @@ export function feedForm(h: Html.H<Msg>, m: Model) {
       m.draft && fields(h, m, m.draft)
     )
   }
-  return h.div.id('edit-feed').key(`edit-feed-${m.route.id}`).children(
+  return h.div.id('edit-feed').key(`edit-feed-${m.route.params.id}`).children(
     h.h2('Edit a Follow'),
     m.draft ? h.div(h.p('Subscription URL: ', h.code(m.draft.feed)), fields(h, m, m.draft))
       : m.editError ? h.div(

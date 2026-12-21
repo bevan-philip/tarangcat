@@ -8,23 +8,23 @@ import { starred } from '../reader/Controls'
 import { reader } from '../reader/Reader'
 import { subscriptions } from './browser'
 import { Model, Msg, Settings } from './model'
-import { Route } from './routes'
+import { isList, Route } from './routes'
 import { initialModel, loadPage, update } from './update'
 
 function page(h: Html.H<Msg>, m: Model) {
-  switch (m.route.page) {
-    case 'starred': return starred(h, m)
-    case 'settings': return settings(h, m)
-    case 'add':
-    case 'edit': return feedForm(h, m)
+  switch (m.route._tag) {
+    case 'Starred': return starred(h, m)
+    case 'Settings': return settings(h, m)
+    case 'Add':
+    case 'Edit': return feedForm(h, m)
     default: return feedList(h, m)
   }
 }
 
 function view(h: Html.H<Msg>, m: Model) {
   const theme = `theme--${m.settings['mode-theme'] || 'auto'}`
-  if (m.route.page === 'view') return h.div.class(theme, 'reader-mode').children(reader(h, m))
-  if (m.route.page === 'list' && !m.summaryLoaded && !m.refreshError) {
+  if (m.route._tag === 'View') return h.div.class(theme, 'reader-mode').children(reader(h, m))
+  if (isList(m.route) && !m.summaryLoaded && !m.refreshError) {
     return h.div.id('scanner').children(
       h.div.id('logo').children(h.img.attr('src', images.fc)),
       h.div.id('loading').children(h.img.attrs({ src: webp.catspace, alt: '...' }), h.p('LOADING'))
@@ -35,11 +35,11 @@ function view(h: Html.H<Msg>, m: Model) {
       h.div.id('menu').children(h.ul(
         h.li(h.a.class('pink').attrs({ href: addLink(m), title: 'Add a Follow', accesskey: 'n' })
           .children(h.img.attrs({ src: svg.add, width: '16' }))),
-        h.li(h.a.attrs({ href: '#!/starred', title: 'Starred articles', 'aria-label': 'Starred articles',
-          'aria-current': m.route.page === 'starred' ? 'page' : undefined }).children('☆')),
-        h.li(h.a.attrs({ href: '#!/settings', title: 'Settings' }).children(h.img.attrs({ src: svg.gear, width: '16' })))
+        h.li(h.a.attrs({ href: Route.Starred.href(), title: 'Starred articles', 'aria-label': 'Starred articles',
+          'aria-current': m.route._tag === 'Starred' ? 'page' : undefined }).children('☆')),
+        h.li(h.a.attrs({ href: Route.Settings.href(), title: 'Settings' }).children(h.img.attrs({ src: svg.gear, width: '16' })))
       )),
-      h.h1(h.a.attr('href', '#!/').children(h.img.attrs({ src: images.fc, alt: 'Fraidycat', title: 'Fraidycat' })))
+      h.h1(h.a.attr('href', Route.Home.href()).children(h.img.attrs({ src: images.fc, alt: 'Fraidycat', title: 'Fraidycat' })))
     ),
     h.section(page(h, m)),
     h.footer(h.p('\u00a0'))

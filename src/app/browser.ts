@@ -3,10 +3,11 @@ import * as Schema from 'effect/Schema'
 import * as Stream from 'effect/Stream'
 import * as Command from 'effect/ui/Command'
 import * as Component from 'effect/ui/Component'
+import * as Router from 'effect/ui/Router'
 import * as Subscription from 'effect/ui/Subscription'
 import * as HtmlSubscription from 'effect/ui/html/HtmlSubscription'
 import { type Model, Msg, Settings } from './model'
-import { parseRoute } from './routes'
+import { isList, Route } from './routes'
 
 const key = 'tarangcat.settings'
 export function loadSettings(): Model['settings'] {
@@ -23,12 +24,6 @@ export const SaveSettings = Command.make('SaveSettings', { args: { settings: Set
     return Component.noop
   }))
 
-export const Navigate = Command.make('Navigate', { args: { path: Schema.String } },
-  ({ path }) => Effect.sync(() => {
-    window.location.hash = `!${path}`
-    return Component.noop
-  }))
-
 export const Alert = Command.make('Alert', { args: { message: Schema.String } },
   ({ message }) => Effect.sync(() => {
     window.alert(message)
@@ -36,11 +31,9 @@ export const Alert = Command.make('Alert', { args: { message: Schema.String } },
   }))
 
 export function subscriptions({ model }: { model: Model }) {
-  const listing = model.route.page === 'list' || model.route.page === 'starred'
+  const listing = isList(model.route) || model.route._tag === 'Starred'
   return [
-    Subscription.make('hash', Stream.fromEventListener(window, 'hashchange').pipe(
-      Stream.map(() => Msg.RouteChanged({ route: parseRoute(window.location.hash) }))
-    )),
+    Router.subscription(Route, model.route, route => Msg.RouteChanged({ route })),
     listing && HtmlSubscription.onWindow('focus', Msg.Refresh()),
     // onVisibility also emits on mount, which would abort and duplicate the initial GET.
     listing && Subscription.make('visibility', Stream.fromEventListener(document, 'visibilitychange').pipe(

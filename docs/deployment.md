@@ -1,6 +1,6 @@
 # Deploy over Tailscale
 
-Run Tarang and the static frontend directly on a device in the tailnet. The examples use the host name `rss-server`, Tarang on port 3000, and Tarangcat on port 8080. Replace the host name with the server's Tailscale IP or [MagicDNS name](https://tailscale.com/docs/features/magicdns).
+Run Tarang and the frontend directly on a device in the tailnet. The examples use the host name `rss-server`, Tarang on port 3000, and Tarangcat on port 8080. Replace the host name with the server's Tailscale IP or [MagicDNS name](https://tailscale.com/docs/features/magicdns).
 
 ## Build
 
@@ -35,10 +35,12 @@ This serves `dist/` directly. Keep the process running with the host's service m
 
 The bundled server listens on all interfaces. Use the host firewall to restrict ports 8080 and 3000 to Tailscale traffic, and the tailnet access policy to restrict clients. Tarangcat has no login flow. The browser connects directly to Tarang on port 3000, so its CORS policy must permit the frontend origin `http://rss-server:8080`.
 
-Serve at the origin root: assets use absolute `/assets/`, `/fonts/`, and `/images/` paths. Hash routes such as `#!/settings` need no server-side rewrite.
+Serve at the origin root: assets use absolute `/assets/`, `/fonts/`, and `/images/` paths. `serve.mjs` returns `index.html` for application routes so bookmarks and reloads work. If using another server, send `/`, `/settings`, `/starred`, `/add`, `/edit/:id`, `/view/:id` and `/tag/:tag` to that file. Preserve query strings and encoded slashes in category names. Do not rewrite `/tarang/v1/` or missing assets to HTML.
+
+Update any add-feed bookmarklet to use `/add?url=` followed by the URL encoded with `encodeURIComponent`. Paths and query parameters reach the server, so consider omitting query strings from access logs.
 
 ## Verify and update
 
 Open `http://rss-server:3000/tarang/v1/summary` from the browsing device and confirm that it returns JSON. Then open the frontend and confirm that the feed list loads. Add, edit, and delete a disposable feed to verify API writes. If the API loads directly but the feed list fails, inspect the browser console for CORS errors.
 
-For updates, stop the static server, keep a copy of the previous `dist/`, rebuild with the same API origin, and restart the server. Reload the browser after deployment. Restore the previous `dist/` to roll back.
+For updates, stop the frontend server, keep a copy of the previous `dist/`, rebuild with the same API origin, and restart the server. Reload the browser after deployment. Restore the previous `dist/` to roll back.

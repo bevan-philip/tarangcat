@@ -1,4 +1,5 @@
 import type * as Html from 'effect/ui/html/Html'
+import { categoryOf } from '../app/routes'
 import { Importances } from '../app/categories'
 import { Msg, type Model } from '../app/model'
 import type { Follow } from '../data/types'
@@ -72,7 +73,7 @@ function bulkPanel(h: Html.H<Msg>, m: Model, bulk: Bulk, feeds: readonly Follow[
 }
 
 export function bulkFeeds(h: Html.H<Msg>, m: Model, bulk: Bulk | null, frequency: number, feeds: readonly Follow[]) {
-  const category = m.route.tag
+  const category = categoryOf(m.route)
   return h.section.class('bulk-feeds').key(`bulk-${category}-${frequency}`).children(
     h.button.attrs({ type: 'button', 'aria-expanded': `${!!bulk}`, 'aria-controls': 'bulk-panel' })
       .disabled(!bulk && (m.bulkBusy || !feeds.length))

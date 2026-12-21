@@ -31,7 +31,7 @@ A running Tarang instance is required. The examples assume it listens at `http:/
 5. Open `http://localhost:8080`. The feed list loads from Tarang. An empty instance displays an empty list. Use Add Follow with an RSS, Atom, or JSON Feed URL to subscribe. A site homepage URL is not a feed discovery request.
 6. Edit a file under `src/`. The watcher rebuilds `dist/`; reload the browser to display the change.
 
-Stop both commands with Ctrl+C. The local server only serves files; it does not start Tarang or rebuild assets. If feeds do not load, inspect the browser's request to `http://127.0.0.1:3000/tarang/v1/summary` and confirm that Tarang is reachable and permits the frontend origin through CORS.
+Stop both commands with Ctrl+C. The local server serves the built app and handles deep links; it does not start Tarang or rebuild assets. If feeds do not load, inspect the browser's request to `http://127.0.0.1:3000/tarang/v1/summary` and confirm that Tarang is reachable and permits the frontend origin through CORS.
 
 ## Manage feeds in a category
 

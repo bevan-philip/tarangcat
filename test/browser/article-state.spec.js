@@ -83,7 +83,7 @@ test('stars from feeds and reader, opens older saved articles and returns to sav
 test('failed writes keep confirmed state and can be retried without blocking reading', async ({ page }) => {
   const api = await mockApi(page)
   api.failWrite = true
-  await page.goto('/#!/view/1')
+  await page.goto('/view/1')
   await expect(page.getByRole('heading', { name: 'Article 1', exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toContainText('Could not mark this article as read.')
   api.failWrite = false
@@ -118,7 +118,7 @@ test('queues read after an in-flight star and prevents refresh from overwriting 
 test('saved list retries failures and fits narrow screens in both themes', async ({ page }, testInfo) => {
   const api = await mockApi(page)
   api.failStarred = true
-  await page.goto('/#!/starred')
+  await page.goto('/starred')
   await expect(page.getByRole('alert')).toBeVisible()
   api.failStarred = false
   await page.getByRole('button', { name: 'Try again' }).click()
@@ -177,7 +177,7 @@ test('a pending write survives navigation without blocking a different article',
   api.posts[0].is_starred = true
   let release
   api.holdWrite = new Promise(resolve => { release = resolve })
-  await page.goto('/#!/starred')
+  await page.goto('/starred')
   await page.getByRole('button', { name: 'Unstar Article 99' }).click()
   await expect.poll(() => api.writes.length).toBe(1)
   api.holdWrite = null

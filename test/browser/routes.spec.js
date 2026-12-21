@@ -1,0 +1,48 @@
+import { test, expect } from '@playwright/test'
+
+test('the server serves only app routes and real files, not missing assets or API calls', async ({ request }) => {
+  for (const path of ['/', '/settings', '/starred', '/add?url=https%3A%2F%2Fexample.org', '/edit/42', '/view/42', '/tag/A%2FB']) {
+    const response = await request.get(path)
+    expect(response.status(), path).toBe(200)
+    expect(response.headers()['content-type'], path).toContain('text/html')
+  }
+  for (const path of ['/unknown', '/view/not-an-id', '/edit/42/extra', '/assets/missing.js', '/tarang/v1/summary']) {
+    const response = await request.get(path, { headers: { Accept: 'text/html' } })
+    expect(response.status(), path).toBe(404)
+  }
+  expect((await request.get('/tag/%ZZ')).status()).toBe(400)
+  expect((await request.get('/images/gear.svg')).headers()['content-type']).toContain('image/svg+xml')
+})
+
+test('category URLs round-trip through browser history, reload and add prefill', async ({ page }) => {
+  const name = 'R&D / 🌱 + 50%?#'
+  const path = `/tag/${encodeURIComponent(name)}`
+  const feeds = [name, '..'].map((tag, pk) => ({
+    pk, name: `Feed ${pk}`, url: 'https://example.test/feed', category: { pk, name: tag },
+    refresh_interval: 3600, articles: []
+  }))
+  await page.route('**/tarang/v1/summary', route => route.fulfill({ json: { feeds } }))
+  await page.route('https://example.test/**', route => route.abort())
+  const documents = []
+  page.on('request', req => { if (req.resourceType() === 'document') documents.push(req.url()) })
+  await page.goto('/')
+  const tabs = page.locator('#tags')
+  await tabs.getByRole('link', { name, exact: true }).click()
+  await expect(page).toHaveURL(path)
+  await expect(page.locator('a.url')).toHaveText('Feed 0')
+  await tabs.getByRole('link', { name: '..', exact: true }).click()
+  await expect(page.locator('a.url')).toHaveText('Feed 1')
+  await page.goBack()
+  await expect(page).toHaveURL(path)
+  await expect(page.locator('a.url')).toHaveText('Feed 0')
+  await page.goForward()
+  await expect(page.locator('a.url')).toHaveText('Feed 1')
+  expect(documents).toHaveLength(1)
+  await page.goBack()
+  await expect(page).toHaveURL(path)
+  await page.reload()
+  await expect(page.locator('a.url')).toHaveText('Feed 0')
+  await page.locator('#menu .pink').click()
+  await expect(page.getByLabel('Category', { exact: true })).toHaveValue(name)
+  await expect(page.getByLabel('Importance')).toHaveValue('1')
+})

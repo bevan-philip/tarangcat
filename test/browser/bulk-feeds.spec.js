@@ -29,7 +29,7 @@ async function setup(page) {
     }
     return route.fulfill({ status: 204 })
   })
-  await page.goto('/#!/tag/News')
+  await page.goto('/tag/News')
   await page.getByRole('button', { name: 'Manage feeds' }).click()
   return { calls, control }
 }

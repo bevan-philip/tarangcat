@@ -22,7 +22,7 @@ for (const mode of ['add', 'edit/42']) {
     const tabs = page.locator('#tags li a')
     await expect(tabs).toHaveText(['🏠', 'News and essays', '🌱'])
     const tabNames = await tabs.allTextContents()
-    await page.goto(`/#!/${mode}`)
+    await page.goto(`/${mode}`)
     const choices = page.getByRole('group', { name: 'Existing categories' })
     await expect(choices.getByRole('button')).toHaveText(tabNames)
     if (mode === 'add') await page.getByLabel('URL', { exact: true }).fill('https://example.test/feed')
@@ -54,7 +54,7 @@ for (const mode of ['add', 'edit/42']) {
       return route.fulfill({ json: { id: 42 } })
     })
     await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(page).toHaveURL(/#!\/tag\/%F0%9F%8C%B1/)
+    await expect(page).toHaveURL('/tag/%F0%9F%8C%B1?importance=0')
     expect(saved.category_id).toBe(8)
     expect(saved.name).toBe('Unsaved title')
   })
@@ -64,7 +64,7 @@ test('category loading can fail and retry without losing the draft', async ({ pa
   await mockApi(page)
   let fail = true
   await page.route('**/tarang/v1/summary', route => route.fulfill(fail ? { status: 503 } : { json: summary() }))
-  await page.goto('/#!/add')
+  await page.goto('/add')
   await expect(page.getByRole('status')).toContainText('Categories could not be loaded')
   await page.getByLabel('Category', { exact: true }).fill('My category')
   fail = false
@@ -81,7 +81,7 @@ test('category choices wrap on a narrow screen in dark mode', async ({ page }, t
     ...categories, { pk: 9, name: 'Art, culture and writing from around the world' },
     { pk: 10, name: '📚 Reading' }, { pk: 11, name: 'Technology' },
   ]) }))
-  await page.goto('/#!/add')
+  await page.goto('/add')
   const choices = page.getByRole('group', { name: 'Existing categories' })
   await choices.getByRole('button', { name: '🌱' }).click()
   for (const button of await choices.getByRole('button').all()) {
@@ -95,7 +95,7 @@ test('category choices wrap on a narrow screen in dark mode', async ({ page }, t
 test('an empty feed list offers only Home and leaves the form available', async ({ page }) => {
   await mockApi(page)
   await page.route('**/tarang/v1/summary', route => route.fulfill({ json: summary([]) }))
-  await page.goto('/#!/add')
+  await page.goto('/add')
   await expect(page.getByRole('status')).toHaveCount(0)
   const choices = page.getByRole('group', { name: 'Existing categories' })
   await expect(choices.getByRole('button')).toHaveText(['🏠'])
@@ -105,17 +105,18 @@ test('an empty feed list offers only Home and leaves the form available', async 
   await expect(page.getByLabel('Category', { exact: true })).toHaveValue('')
 })
 
-for (const mode of ['add', 'edit/42']) {
+for (const mode of ['add', 'edit']) {
   test(`${mode} reuses loaded tab categories without another summary request`, async ({ page }) => {
     await mockApi(page)
-    await page.goto('/')
+    await page.goto('/tag/News%20and%20essays')
     await expect(page.locator('#tags li a')).toHaveText(['🏠', 'News and essays', '🌱'])
+    await page.route('**/tarang/v1/feed/7', route => route.fulfill({ json: { feed: summary().feeds[0] } }))
     let requests = 0
     await page.route('**/tarang/v1/summary', route => {
       requests++
       return route.abort()
     })
-    await page.evaluate(mode => { window.location.hash = `!/${mode}` }, mode)
+    await page.locator(mode === 'add' ? '#menu .pink' : 'a.edit').click()
     await expect(page.getByRole('group', { name: 'Existing categories' }).getByRole('button'))
       .toHaveText(['🏠', 'News and essays', '🌱'])
     await expect(page.getByRole('status')).toHaveCount(0)

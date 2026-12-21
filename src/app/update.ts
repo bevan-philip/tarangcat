@@ -1,30 +1,36 @@
 import * as Command from 'effect/ui/Command'
+import * as Router from 'effect/ui/Router'
 import type * as Component from 'effect/ui/Component'
 import { HOME_CATEGORY } from '../data/tarang'
 import type { Post } from '../data/types'
-import { Alert, Navigate, SaveSettings } from './browser'
+import { Alert, SaveSettings } from './browser'
 import { visibleCategories } from './categories'
 import { ApplyBulk, bulkChange, LoadCategories, LoadEdit, LoadReader, Refresh, SaveFeed, WriteArticle } from './commands'
 import type { Flags, Model, Msg } from './model'
-import type { Route } from './routes'
+import { isList, Route } from './routes'
 
 type Step = Component.Step<Model, Msg, never>
 
 // A write interrupts any stale refresh. Only the last outstanding write restarts
 // refresh, and only if the current route displays a list.
 function refresh(m: Model) {
-  const { page } = m.route
-  if (page !== 'list' && page !== 'starred') return []
+  if (!isList(m.route) && m.route._tag !== 'Starred') return []
   if (m.bulkBusy || m.saving || Object.keys(m.articlePending).length) return []
-  return [Refresh.make({ starred: page === 'starred' })]
+  return [Refresh.make({ starred: m.route._tag === 'Starred' })]
 }
 
-function routeState(route: Route, readerReturn = '') {
-  const { page, id, url, title, importance, tag } = route
+function routeState(route: Route, previous?: Route) {
+  const back = previous?._tag === 'Starred' ? previous : null
+  const add = route._tag === 'Add' ? route.search : null
   return {
-    route, readerReturn: '', refreshError: null, sortOpen: false, expanded: {},
-    reader: page === 'view' ? { id, post: null, title: '', error: null, back: readerReturn, confirmed: null } : null,
-    draft: page === 'add' ? { url, title, feed: '', importance: importance ?? 0, category: tag === HOME_CATEGORY ? '' : tag } : null,
+    route, refreshError: null, sortOpen: false, expanded: {},
+    reader: route._tag === 'View' ? {
+      id: route.params.id, post: null, title: '', error: null, back, confirmed: null
+    } : null,
+    draft: add ? {
+      url: add.url ?? '', title: add.title ?? '', feed: '', importance: add.importance ?? 0,
+      category: add.tag === HOME_CATEGORY ? '' : add.tag ?? ''
+    } : null,
     editError: null, emojiOpen: false, saveHere: false, bulk: null, categoryError: null, categories: null
   }
 }
@@ -37,10 +43,10 @@ export function initialModel(route: Route, settings: Model['settings']): Model {
 }
 
 export function loadPage(m: Model) {
-  switch (m.route.page) {
-    case 'edit': return [LoadEdit.make({ id: m.route.id })]
-    case 'add': return m.summaryLoaded ? [] : [LoadCategories.make({ usedOnly: true })]
-    case 'view': return [LoadReader.make({ id: m.route.id, all: m.all })]
+  switch (m.route._tag) {
+    case 'Edit': return [LoadEdit.make({ id: m.route.params.id })]
+    case 'Add': return m.summaryLoaded ? [] : [LoadCategories.make({ usedOnly: true })]
+    case 'View': return [LoadReader.make({ id: m.route.params.id, all: m.all })]
     default: return refresh(m)
   }
 }
@@ -93,10 +99,10 @@ function applyBulk($: Step) {
 export function update($: Step, msg: Msg) {
   const m = $.model
   switch (msg._tag) {
-    case 'Navigate': return $.run(Navigate.make({ path: msg.path }))
+    case 'Navigate': return $.run(Router.push(Route, msg.route).pipe(Command.asNoop))
     case 'RouteChanged': {
-      const next: Model = { ...m, ...routeState(msg.route, m.readerReturn),
-        categories: msg.route.page === 'add' && m.summaryLoaded ? visibleCategories(m.all) : null }
+      const next: Model = { ...m, ...routeState(msg.route, m.route),
+        categories: msg.route._tag === 'Add' && m.summaryLoaded ? visibleCategories(m.all) : null }
       return $.set(next).run(Command.interrupt(Refresh), Command.interrupt(LoadReader),
         Command.interrupt(LoadEdit), Command.interrupt(LoadCategories), ...loadPage(next))
     }
@@ -117,7 +123,6 @@ export function update($: Step, msg: Msg) {
       return $.evolve({ settings, sortOpen: false, expanded: msg.name === 'mode-expand' ? {} : m.expanded })
         .run(SaveSettings.make({ settings }))
     }
-    case 'OpenArticle': return $.evolve({ readerReturn: msg.back }).run(Navigate.make({ path: `/view/${msg.id}` }))
     case 'RetryReader': return m.reader
       ? $.evolve({ reader: { ...m.reader, error: null, confirmed: null } }).run(...loadPage(m)) : $
     case 'ReaderFailed': return m.reader ? $.evolve({ reader: { ...m.reader, error: msg.error } }) : $
@@ -145,13 +150,18 @@ export function update($: Step, msg: Msg) {
     case 'ToggleEmoji': return $.evolve({ emojiOpen: !m.emojiOpen })
     case 'PickEmoji': return m.draft ? $.evolve({ emojiOpen: false, draft: { ...m.draft, category: msg.value } }) : $
     case 'SubmitFeed':
-    case 'DeleteFeed': return m.saving || !m.draft ? $ : $.evolve({ saving: true, saveHere: true })
-      .run(Command.interrupt(Refresh), SaveFeed.make({ id: m.route.id, draft: m.draft, remove: msg._tag === 'DeleteFeed' }))
+    case 'DeleteFeed': {
+      if (m.saving || !m.draft) return $
+      const id = m.route._tag === 'Edit' ? m.route.params.id : ''
+      return $.evolve({ saving: true, saveHere: true }).run(
+        Command.interrupt(Refresh), SaveFeed.make({ id, draft: m.draft, remove: msg._tag === 'DeleteFeed' })
+      )
+    }
     case 'SaveFailed':
     case 'SaveCancelled':
     case 'FeedSaved': {
       const next = { ...m, saving: false, saveHere: false }
-      if (msg._tag === 'FeedSaved' && m.saveHere) return $.set(next).run(Navigate.make({ path: msg.path }))
+      if (msg._tag === 'FeedSaved' && m.saveHere) return $.set(next).run(Router.push(Route, msg.route).pipe(Command.asNoop))
       if (msg._tag === 'SaveFailed') return $.set(next).run(Alert.make({ message: msg.message }), ...refresh(next))
       return $.set(next).run(...refresh(next))
     }

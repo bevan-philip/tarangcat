@@ -7,8 +7,8 @@ import * as Component from 'effect/ui/Component'
 import * as Router from 'effect/ui/Router'
 import * as Subscription from 'effect/ui/Subscription'
 import * as HtmlSubscription from 'effect/ui/html/HtmlSubscription'
-import { type Model, Msg } from './model'
-import { isList, Route } from './routes'
+import { editorOf, type Model, Msg } from './model'
+import { Route } from './routes'
 import { Settings } from './settings'
 
 const key = 'tarangcat.settings'
@@ -33,7 +33,7 @@ export const Alert = Command.make('Alert', { args: { message: Schema.String } },
   }))
 
 export function subscriptions({ model }: { model: Model }) {
-  const listing = isList(model.route) || model.route._tag === 'Starred'
+  const listing = model.page._tag === 'List' || model.page._tag === 'Starred'
   return [
     Router.subscription(Route, model.route, route => Msg.RouteChanged({ route })),
     listing && HtmlSubscription.onWindow('focus', Msg.Refresh()),
@@ -43,7 +43,7 @@ export function subscriptions({ model }: { model: Model }) {
     )),
     // The route already issues the initial request. Stream.tick emits immediately.
     listing && Subscription.make('refresh', Stream.tick('1 minute').pipe(Stream.drop(1), Stream.as(Msg.Refresh()))),
-    model.emojiOpen && HtmlSubscription.onDocument('click', ({ defaultPrevented }) =>
+    editorOf(model.page)?.emojiOpen && HtmlSubscription.onDocument('click', ({ defaultPrevented }) =>
       defaultPrevented ? undefined : Msg.ToggleEmoji())
   ]
 }

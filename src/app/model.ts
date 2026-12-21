@@ -9,13 +9,19 @@ export const Draft = S.Struct({
 })
 const Operation = S.Literals(['importance', 'category', 'delete'])
 const Selection = S.Record(S.String, S.Boolean)
+const Names = S.Array(S.String)
+const Categories = S.TaggedUnion({ Loading: {}, Failed: {}, Loaded: { names: Names } })
+export type Categories = typeof Categories.Type
 // What a bulk run does to each selected feed.
 export const BulkWrite = S.TaggedUnion({ Delete: {}, Move: { category: S.String }, SetImportance: { importance: Importance } })
 export type BulkWrite = typeof BulkWrite.Type
+// The bulk panel offers every category.
 export const Bulk = S.Struct({
   category: S.String, frequency: Importance, selected: Selection,
-  operation: Operation, importance: Importance, destination: S.String, message: S.String
+  operation: Operation, importance: Importance, destination: S.String, message: S.String,
+  categories: Categories
 })
+export type Bulk = typeof Bulk.Type
 // The two article writes. Marking as read never clears the flag.
 export const ArticleWrite = S.TaggedUnion({ MarkRead: {}, SetStar: { starred: S.Boolean } })
 export type ArticleWrite = typeof ArticleWrite.Type
@@ -29,42 +35,55 @@ const ReaderState = S.TaggedUnion({
   Loaded: { post: Post, title: S.String }
 })
 const Reader = S.Struct({ id: S.String, back: S.NullOr(Route), state: ReaderState })
+export type Reader = typeof Reader.Type
 // A save outlives the form that started it. Once that form's route is left,
 // the save is detached: it still blocks other saves and refreshes, but its
 // result no longer navigates.
 const Save = S.Literals(['idle', 'saving', 'detached'])
-// Add starts Ready with a prefilled draft. Edit loads its draft first.
-const Form = S.TaggedUnion({ Loading: {}, Failed: { error: S.String }, Ready: { draft: Draft } })
+// A feed form with its draft. It offers the categories in use.
+const Editor = S.Struct({ draft: Draft, categories: Categories, emojiOpen: S.Boolean })
+export type Editor = typeof Editor.Type
 // Only an existing feed can be edited or deleted. Delete keeps the draft for its confirmation.
 export const FeedWrite = S.TaggedUnion({
   Add: { draft: Draft }, Edit: { id: S.String, draft: Draft }, Delete: { id: S.String, draft: Draft }
 })
 export type FeedWrite = typeof FeedWrite.Type
-const Names = S.Array(S.String)
-// The feed form offers the categories in use. Bulk edit offers every category.
-const Categories = S.TaggedUnion({
-  Loading: { usedOnly: S.Boolean }, Failed: { usedOnly: S.Boolean }, Loaded: { names: Names }
-})
 // A retry may wait for outstanding writes before it runs, so it stays visible
 // until a refresh settles.
 const RefreshState = S.Literals(['ok', 'failed', 'retrying'])
 const Feeds = S.Record(S.String, Follow)
 const Starred = S.Array(StarredPost)
+// The state of the current route's page, reset on every route change. Home and
+// Tag share List. Add starts with a prefilled draft. Edit loads its draft first.
+const Page = S.TaggedUnion({
+  List: { sortOpen: S.Boolean, expanded: Selection, bulk: S.NullOr(Bulk) },
+  Starred: {},
+  Settings: {},
+  View: { reader: Reader },
+  Add: { editor: Editor },
+  Edit: { id: S.String, form: S.TaggedUnion({ Loading: {}, Failed: { error: S.String }, Ready: { editor: Editor } }) }
+})
+export type Page = typeof Page.Type
+export type ListPage = Extract<Page, { _tag: 'List' }>
+export type FormPage = Extract<Page, { _tag: 'Add' | 'Edit' }>
 export const Model = S.Struct({
-  route: Route, settings: Settings, now: S.Number,
+  route: Route, page: Page, settings: Settings, now: S.Number,
   all: Feeds, summaryLoaded: S.Boolean, starred: S.NullOr(Starred), refreshState: RefreshState,
-  sortOpen: S.Boolean, expanded: Selection,
-  reader: S.NullOr(Reader),
   articlePending: S.Record(S.String, S.Number),
   // The failed write, by article ID. Try again repeats it.
   articleErrors: S.Record(S.String, ArticleWrite),
-  form: S.NullOr(Form), save: Save, emojiOpen: S.Boolean,
-  categories: S.NullOr(Categories),
+  save: Save,
   // bulkBusy outlives the panel, which cannot reopen until the run finishes.
   // An open panel is therefore pending exactly when bulkBusy is set.
-  bulk: S.NullOr(Bulk), bulkBusy: S.Boolean
+  bulkBusy: S.Boolean
 })
 export type Model = typeof Model.Type
+
+/** The open feed form, if the page has one ready. */
+export function editorOf(page: Page): Editor | null {
+  if (page._tag === 'Add') return page.editor
+  return page._tag === 'Edit' && page.form._tag === 'Ready' ? page.form.editor : null
+}
 
 export const Msg = UiSchema.TaggedEnum({
   Navigate: { route: Route }, RouteChanged: { route: Route },

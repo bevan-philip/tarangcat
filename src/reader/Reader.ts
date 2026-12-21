@@ -3,7 +3,7 @@ import * as Stream from 'effect/Stream'
 import * as Component from 'effect/ui/Component'
 import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
-import { Msg, type Model } from '../app/model'
+import { Msg, type Model, type Reader } from '../app/model'
 import { Route } from '../app/routes'
 import type { SettingsChange } from '../app/settings'
 import { Post } from '../data/types'
@@ -64,11 +64,8 @@ function loadedArticle(h: Html.H<Msg>, m: Model, title: string, post: Post) {
   )
 }
 
-export function reader(h: Html.H<Msg>, m: Model) {
-  const current = m.reader
-  const id = current?.id
-  const back = current?.back ?? Route.Home()
-  const state = current?.state ?? { _tag: 'Loading', confirmed: null } as const
+export function reader(h: Html.H<Msg>, m: Model, { id, back: from, state }: Reader) {
+  const back = from ?? Route.Home()
   const font = m.settings['reader-font'] ?? 'serif'
   const size = m.settings['reader-size'] ?? 'medium'
   const theme = m.settings['mode-theme'] ?? 'auto'

@@ -4,7 +4,7 @@ import * as Component from 'effect/ui/Component'
 import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { Importances, visibleCategories } from '../app/categories'
-import { Msg, type Model } from '../app/model'
+import { type ListPage, Msg, type Model } from '../app/model'
 import { categoryOf, categoryRoute, isList, Route } from '../app/routes'
 import type { Settings, SettingsChange } from '../app/settings'
 import { images, svg } from '../assets'
@@ -42,7 +42,8 @@ function inCategory(feed: Follow, tag: string) {
 function frequencyFor(m: Model): Importance {
   if (isList(m.route) && m.route.search.importance !== undefined) return m.route.search.importance
   const category = categoryOf(m.route)
-  if (m.bulk?.category === category) return m.bulk.frequency
+  const bulk = m.page._tag === 'List' ? m.page.bulk : null
+  if (bulk?.category === category) return bulk.frequency
   const used = new Set<Importance>()
   for (const feed of Object.values(m.all)) if (inCategory(feed, category)) used.add(feed.importance)
   return Importance.literals.find(importance => used.has(importance)) ?? 0
@@ -164,9 +165,9 @@ function chosen(settings: Settings, change: SettingsChange) {
   return Object.entries(change).every(([name, value]) => (current[name] ?? null) === value)
 }
 
-function sortMenu(h: Html.H<Msg>, m: Model) {
-  return h.div.class('sort', m.sortOpen && 'show').children(
-    h.a.attrs({ href: '#', 'aria-label': 'Sort and display', 'aria-expanded': `${m.sortOpen}` })
+function sortMenu(h: Html.H<Msg>, m: Model, { sortOpen }: ListPage) {
+  return h.div.class('sort', sortOpen && 'show').children(
+    h.a.attrs({ href: '#', 'aria-label': 'Sort and display', 'aria-expanded': `${sortOpen}` })
       .on('click', Msg.ToggleSort(), { preventDefault: true }).children(
         h.svg.attrs({ width: '24', height: '24', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
           'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }).children(
@@ -228,10 +229,10 @@ function postRow(h: Html.H<Msg>, m: Model, post: Post, time: number) {
   )
 }
 
-function feedRow(h: Html.H<Msg>, m: Model, bulk: Model['bulk'], feed: FeedRow, date: 'updatedAt' | 'publishedAt') {
+function feedRow(h: Html.H<Msg>, m: Model, list: ListPage, bulk: ListPage['bulk'], feed: FeedRow, date: 'updatedAt' | 'publishedAt') {
   const { posts, time } = feed
   const age = minutesAgo(time, m.now)
-  const expanded = m.expanded[feed.id] ?? (m.settings['mode-expand'] === 'all')
+  const expanded = list.expanded[feed.id] ?? (m.settings['mode-expand'] === 'all')
   const link = { href: feed.url, rel: 'external' }
   const id = `follow-${feed.id}`
   return h.li.key(id).class(ageClass(age), !!bulk && 'feed-selectable', bulk?.selected[feed.id] && 'feed-selected').children(
@@ -263,19 +264,19 @@ function intro(h: Html.H<Msg>, m: Model) {
   )
 }
 
-export function feedList(h: Html.H<Msg>, m: Model) {
+export function feedList(h: Html.H<Msg>, m: Model, list: ListPage) {
   const frequency = frequencyFor(m)
   const { feeds, frequencies, latest, date } = listData(m, frequency)
-  const bulk = m.bulk?.category === categoryOf(m.route) && m.bulk.frequency === frequency ? m.bulk : null
+  const bulk = list.bulk?.category === categoryOf(m.route) && list.bulk.frequency === frequency ? list.bulk : null
   return h.div.id('follows').key('follows').onMount(articleEvents()).children(
     tabs(h, m, latest),
     h.div.class('follow-toolbar').children(
-      sortMenu(h, m),
+      sortMenu(h, m, list),
       importanceTabs(h, categoryOf(m.route), frequency, frequencies),
       bulkFeeds(h, m, bulk, frequency, feeds)
     ),
     refreshAlert(h, m),
-    feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => feedRow(h, m, bulk, feed, date)))
+    feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => feedRow(h, m, list, bulk, feed, date)))
       : bulk ? h.p('No feeds at this frequency.') : m.refreshState === 'ok' && intro(h, m)
   )
 }

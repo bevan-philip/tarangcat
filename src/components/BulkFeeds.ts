@@ -1,10 +1,9 @@
 import type * as Html from 'effect/ui/html/Html'
 import { categoryOf } from '../app/routes'
 import { categoryLoadError, importanceOf, Importances } from '../app/categories'
-import { Msg, type Model } from '../app/model'
+import { type Bulk, Msg, type Model } from '../app/model'
 import type { Follow, Importance } from '../data/types'
 
-type Bulk = NonNullable<Model['bulk']>
 
 export function feedSelection(h: Html.H<Msg>, m: Model, bulk: Bulk, feed: Follow) {
   return h.input.class('feed-selection').attrs({ type: 'checkbox', 'aria-label': `Select ${feed.title || feed.url}` })
@@ -42,8 +41,8 @@ function operationFields(h: Html.H<Msg>, m: Model, bulk: Bulk) {
       h.label.attr('for', 'bulk-destination').children('Destination category'),
       h.input.id('bulk-destination').attrs({ type: 'text', list: 'bulk-categories', 'aria-describedby': 'bulk-category-help' })
         .value(bulk.destination).on('input', ({ value }) => Msg.ChangeBulk({ destination: value })),
-      h.datalist.id('bulk-categories').children(m.categories?._tag === 'Loaded' &&
-        m.categories.names.map(name => h.option.attr('value', name)))
+      h.datalist.id('bulk-categories').children(bulk.categories._tag === 'Loaded' &&
+        bulk.categories.names.map(name => h.option.attr('value', name)))
     )
   )
 }
@@ -60,7 +59,7 @@ function bulkPanel(h: Html.H<Msg>, m: Model, bulk: Bulk, feeds: readonly Follow[
         h.button.attr('type', 'button').on('click', Msg.ChangeBulk({ selected: {} })).children('Clear selection')
       ),
       operationFields(h, m, bulk),
-      bulk.operation === 'category' && m.categories?._tag === 'Failed' && h.p.attr('role', 'status').children(
+      bulk.operation === 'category' && bulk.categories._tag === 'Failed' && h.p.attr('role', 'status').children(
         categoryLoadError, ' ', h.button.attr('type', 'button').on('click', Msg.RetryCategories()).children('Retry categories')
       ),
       h.button.attr('type', 'button').disabled(!selected).on('click', Msg.ApplyBulk()).children(

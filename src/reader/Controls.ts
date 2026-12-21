@@ -84,7 +84,7 @@ export function articleLink(h: Html.H<Msg>, m: Model, post: Post) {
   const label = articleLabel(post)
   return sourceLink(h, post).class('article-link', post.isRead && 'is-read')
     .attrs({ href: safeUrl(post.url) || Route.View.href({ params: { id: post.id } }) })
-    .children(m.route._tag === 'Starred' ? label : listLabel(h, label))
+    .children(m.page._tag === 'Starred' ? label : listLabel(h, label))
 }
 
 export function openOriginal(h: Html.H<Msg>, post: Post) {

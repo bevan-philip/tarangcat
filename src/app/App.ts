@@ -7,25 +7,26 @@ import { settings } from '../components/Settings'
 import { starred } from '../reader/Controls'
 import { reader } from '../reader/Reader'
 import { subscriptions } from './browser'
-import { Model, Msg } from './model'
-import { isList, Route } from './routes'
+import { Model, Msg, type Page } from './model'
+import { Route } from './routes'
 import { Settings } from './settings'
 import { initialModel, loadPage, update } from './update'
 
-function page(h: Html.H<Msg>, m: Model) {
-  switch (m.route._tag) {
+function body(h: Html.H<Msg>, m: Model, page: Exclude<Page, { _tag: 'View' }>) {
+  switch (page._tag) {
     case 'Starred': return starred(h, m)
     case 'Settings': return settings(h, m)
     case 'Add':
-    case 'Edit': return feedForm(h, m)
-    default: return feedList(h, m)
+    case 'Edit': return feedForm(h, m, page)
+    case 'List': return feedList(h, m, page)
   }
 }
 
 function view(h: Html.H<Msg>, m: Model) {
   const theme = `theme--${m.settings['mode-theme'] ?? 'auto'}`
-  if (m.route._tag === 'View') return h.div.class(theme, 'reader-mode').children(reader(h, m))
-  if (isList(m.route) && !m.summaryLoaded && m.refreshState !== 'failed') {
+  const { page } = m
+  if (page._tag === 'View') return h.div.class(theme, 'reader-mode').children(reader(h, m, page.reader))
+  if (page._tag === 'List' && !m.summaryLoaded && m.refreshState !== 'failed') {
     return h.div.id('scanner').children(
       h.div.id('logo').children(h.img.attr('src', images.fc)),
       h.div.id('loading').children(h.img.attrs({ src: webp.catspace, alt: '...' }), h.p('LOADING'))
@@ -42,7 +43,7 @@ function view(h: Html.H<Msg>, m: Model) {
       )),
       h.h1(h.a.attr('href', Route.Home.href()).children(h.img.attrs({ src: images.fc, alt: 'Fraidycat', title: 'Fraidycat' })))
     ),
-    h.section(page(h, m)),
+    h.section(body(h, m, page)),
     h.footer(h.p('\u00a0'))
   ))
 }

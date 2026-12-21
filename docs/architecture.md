@@ -17,7 +17,9 @@ network errors and HTTP failures are typed failures, not successful updates.
 
 `src/app/model.ts` defines the in-memory model and messages. The HTML views in
 `src/components/` and `src/reader/` send messages to `src/app/update.ts`, which
-returns the next state and any commands to run. Only display preferences persist
+returns the next state and any commands to run. State that belongs to one page,
+such as the reader, a feed form or the bulk panel, lives in the model's `page`,
+which each route change replaces. Only display preferences persist
 in the browser, under the existing `tarangcat.settings` key. `src/app/settings.ts`
 types them; a stored value that no longer decodes is dropped without losing the
 others. Storage failure leaves the settings usable for the session.

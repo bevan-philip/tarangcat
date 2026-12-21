@@ -1,6 +1,6 @@
 import type * as Html from 'effect/ui/html/Html'
 import { categoryLoadError, importanceOf, Importances } from '../app/categories'
-import { Msg, type Draft, type Model } from '../app/model'
+import { type Editor, type FormPage, Msg, type Model } from '../app/model'
 import { webp } from '../assets'
 import { HOME_CATEGORY } from '../data/tarang'
 
@@ -14,19 +14,18 @@ const emoji = [
   '❤️', '⭐', '🔥', '💡', '🧠', '📈', '🗺️', '🎵'
 ]
 
-function categoryField(h: Html.H<Msg>, m: Model, category: string) {
+function categoryField(h: Html.H<Msg>, m: Model, { draft: { category }, categories, emojiOpen }: Editor) {
   const current = category.trim() || HOME_CATEGORY
   const button = h.button.attr('type', 'button').disabled(m.save !== 'idle')
-  const { categories } = m
-  const names = categories?._tag === 'Loaded' ? categories.names : []
+  const names = categories._tag === 'Loaded' ? categories.names : []
   return h.div(
     h.label('Category').attr('for', 'category').class('optional'),
     h.input.id('category').attr('type', 'text').value(category)
       .on('input', ({ value }) => Msg.ChangeDraft({ category: value })),
     // The document subscription dismisses the picker on clicks not prevented here.
-    h.a('😁').class('emoji').attrs({ href: '#', 'aria-label': 'Choose emoji', 'aria-expanded': `${m.emojiOpen}` })
+    h.a('😁').class('emoji').attrs({ href: '#', 'aria-label': 'Choose emoji', 'aria-expanded': `${emojiOpen}` })
       .on('click', Msg.ToggleEmoji(), { preventDefault: true }),
-    m.emojiOpen && h.div.class('emoji-picker').key('emoji-picker').children(
+    emojiOpen && h.div.class('emoji-picker').key('emoji-picker').children(
       emoji.map(value => button.on('click', Msg.PickEmoji({ value }), { preventDefault: true }).children(value))
     ),
     names.length > 0 && h.div.class('category-choices').key('category-choices')
@@ -37,16 +36,16 @@ function categoryField(h: Html.H<Msg>, m: Model, category: string) {
           .on('click', Msg.ChangeDraft({ category: name === HOME_CATEGORY ? '' : name }))
           .children(name))
       ),
-    categories?._tag === 'Failed' ? h.p.class('note').attr('role', 'status').children(
+    categories._tag === 'Failed' ? h.p.class('note').attr('role', 'status').children(
       categoryLoadError, ' ', button.on('click', Msg.RetryCategories()).children('Try again')
-    ) : categories?._tag === 'Loading' && h.p('Loading categories…').class('note').attr('role', 'status'),
+    ) : categories._tag === 'Loading' && h.p('Loading categories…').class('note').attr('role', 'status'),
     h.p('Choose an existing category or type a new one.').class('note'),
     h.p('(Optional. If left blank, this follow appears on the main page.)').class('note')
   )
 }
 
-function fields(h: Html.H<Msg>, m: Model, draft: typeof Draft.Type) {
-  const adding = m.route._tag === 'Add'
+function fields(h: Html.H<Msg>, m: Model, adding: boolean, editor: Editor) {
+  const { draft } = editor
   const urlId = adding ? 'url' : 'website-url'
   return h.form.class('follow').on('submit', Msg.SubmitFeed()).children(
     h.div(
@@ -67,7 +66,7 @@ function fields(h: Html.H<Msg>, m: Model, draft: typeof Draft.Type) {
           h.option(`${icon} ${name} — ${hint}`).attr('value', String(value)))),
       h.p("Only 'Real-time' follows will highlight the tab when there are updates.").class('note')
     ),
-    categoryField(h, m, draft.category),
+    categoryField(h, m, editor),
     h.div(
       h.label('Title').attr('for', 'title').class('optional'),
       h.input.id('title').attr('type', 'text').value(draft.title)
@@ -84,20 +83,20 @@ function fields(h: Html.H<Msg>, m: Model, draft: typeof Draft.Type) {
   )
 }
 
-export function feedForm(h: Html.H<Msg>, m: Model) {
-  if (m.route._tag !== 'Edit') {
+export function feedForm(h: Html.H<Msg>, m: Model, page: FormPage) {
+  if (page._tag === 'Add') {
     return h.div.id('add-feed').key('add-feed').children(
       h.h2('Add a Follow'),
       h.p('What feed do you want to follow?'),
       h.p(h.em(discovery)).class('note'),
-      m.form?._tag === 'Ready' && fields(h, m, m.form.draft)
+      fields(h, m, true, page.editor)
     )
   }
-  const { form } = m
-  return h.div.id('edit-feed').key(`edit-feed-${m.route.params.id}`).children(
+  const { form } = page
+  return h.div.id('edit-feed').key(`edit-feed-${page.id}`).children(
     h.h2('Edit a Follow'),
-    form?._tag === 'Ready' ? h.div(h.p('Subscription URL: ', h.code(form.draft.feed)), fields(h, m, form.draft))
-      : form?._tag === 'Failed' ? h.div(
+    form._tag === 'Ready' ? h.div(h.p('Subscription URL: ', h.code(form.editor.draft.feed)), fields(h, m, false, form.editor))
+      : form._tag === 'Failed' ? h.div(
         h.p(form.error).attr('role', 'alert'),
         h.button('Try again').on('click', Msg.RetryEdit())
       ) : h.p('Loading feed…').attr('role', 'status')

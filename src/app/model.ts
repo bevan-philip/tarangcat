@@ -1,6 +1,6 @@
 import * as S from 'effect/Schema'
 import * as UiSchema from 'effect/ui/UiSchema'
-import { ArticleId, FeedId, Importance, Post } from '../data/types'
+import { ArticleId, FeedId, Importance } from '../data/types'
 import { Route } from './routes'
 import { Settings, SettingsChange } from './settings'
 
@@ -21,15 +21,10 @@ export type Bulk = typeof Bulk.Type
 export const ArticleWrite = S.TaggedUnion({ MarkRead: {}, SetStar: { starred: S.Boolean } })
 export type ArticleWrite = typeof ArticleWrite.Type
 const Confirmed = S.Struct({ is_read: S.Boolean, is_starred: S.Boolean })
-const ReaderState = S.TaggedUnion({
-  // A PATCH can settle while the GET for the same article is in flight. Its
-  // confirmed flags win over the GET's. A retry after a failure starts a new GET
-  // that already sees every settled PATCH, so Failed carries none.
-  Loading: { confirmed: S.NullOr(Confirmed) },
-  Failed: { error: S.String },
-  Loaded: { post: Post, title: S.String }
-})
-const Reader = S.Struct({ id: ArticleId, back: S.NullOr(Route), state: ReaderState })
+// The open article comes from its query. Flags Tarang confirmed while the
+// reader is open win over the query's, which a PATCH can settle after the GET
+// that loaded them. back is set when the page that opened it should be.
+const Reader = S.Struct({ id: ArticleId, back: S.NullOr(Route), confirmed: S.NullOr(Confirmed) })
 export type Reader = typeof Reader.Type
 // A save outlives the form that started it. Once that form's route is left,
 // the save is detached: it still blocks other saves, but its result no longer
@@ -79,8 +74,7 @@ export const Msg = UiSchema.TaggedEnum({
   Refresh: {},
   // The sort menu toggles its choices. The reader's selects always set them.
   Setting: { change: SettingsChange }, ReaderSetting: { change: SettingsChange }, ToggleSort: {}, ToggleFeed: { id: FeedId },
-  RetryReader: {},
-  ReaderLoaded: { post: Post, title: S.String, back: Route }, ReaderFailed: { error: S.String },
+  RetryReader: {}, ArticleOpened: { id: ArticleId },
   WriteArticle: { id: ArticleId, write: ArticleWrite },
   ArticleSaved: { id: ArticleId, result: Confirmed }, ArticleFailed: { id: ArticleId, write: ArticleWrite },
   RetryEdit: {}, EditLoaded: { draft: Draft }, EditFailed: { error: S.String },

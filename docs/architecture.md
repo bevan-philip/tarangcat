@@ -57,14 +57,15 @@ the reader releases the open article. OPML and activity sparklines remain deferr
 
 ## Concurrency
 
-- `src/app/commands.ts` uses switch commands for reads. Navigation interrupts
-  obsolete reads, including pending response bodies, not submitted writes.
+- Queries stop watching what a page no longer shows, and navigation interrupts
+  the feed form's switch read, including pending response bodies, not
+  submitted writes.
 - Read and star PATCHes queue per article ID. Different articles can update
   independently. Each patches both lists optimistically from issue; the
   cache fetches neither while a patch is pending, and a failure drops it.
-  The returned flags update the open reader. If a PATCH finishes during a
-  reader load, that reader retains the confirmation until the GET settles,
-  rather than keeping a history of results.
+  The reader reads its article through a query once per opening, never while
+  it is open. Flags a PATCH returns while the reader is open, even during its
+  GET, override the query's for that article.
 - Writes invalidate the lists they change, which refetch from Tarang once no
   patch is pending on them. Bulk updates resolve the destination once,
   process selected feeds sequentially and leave only failures selected.

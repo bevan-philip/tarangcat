@@ -1,8 +1,9 @@
 import * as S from 'effect/Schema'
 import type * as Component from 'effect/ui/Component'
 import * as Html from 'effect/ui/html/Html'
+import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import { Model, Msg } from './model'
-import { Categories, Starred, Summary } from './queries'
+import { Article, Categories, Starred, Summary } from './queries'
 import { Route } from './routes'
 import { Settings } from './settings'
 
@@ -17,7 +18,14 @@ export const AppDef = Html.component({
       args: ({ model: { page } }) => page._tag === 'List' || page._tag === 'Add' || page._tag === 'Edit' ? {} : undefined
     },
     starred: { query: Starred, args: ({ model }) => model.page._tag === 'Starred' ? {} : undefined },
-    categories: { query: Categories, args: ({ model: { page } }) => page._tag === 'List' && page.bulk ? {} : undefined }
+    categories: { query: Categories, args: ({ model: { page } }) => page._tag === 'List' && page.bulk ? {} : undefined },
+    article: {
+      query: Article,
+      args: ({ model: { page } }) => page._tag === 'View' ? { id: page.reader.id } : undefined,
+      // Opening an unread article marks it as read.
+      onChange: result => AsyncResult.isSuccess(result) && !result.value.post.isRead
+        ? Msg.ArticleOpened({ id: result.value.post.id }) : undefined
+    }
   },
   // Tarang owns the data and the model tracks requests a reload abandons, so
   // a history entry starts from init rather than a saved copy of the model.

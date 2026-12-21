@@ -32,7 +32,7 @@ function body(h: H, m: Model, page: Exclude<Page, { _tag: 'View' }>) {
 const view = AppDef.view((h, m) => {
   const theme = `theme--${m.settings['mode-theme'] ?? 'auto'}`
   const { page } = m
-  if (page._tag === 'View') return h.div.class(theme, 'reader-mode').children(reader(h, m, page.reader))
+  if (page._tag === 'View') return h.div.class(theme, 'reader-mode').children(reader(h, m, page.reader, h.queries.article))
   const summary = h.queries.summary
   if (page._tag === 'List' && AsyncResult.isInitial(summary)) {
     return h.div.id('scanner').children(

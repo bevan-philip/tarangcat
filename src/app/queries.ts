@@ -1,9 +1,11 @@
 import * as Clock from 'effect/Clock'
 import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
+import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import * as S from 'effect/Schema'
 import * as Query from 'effect/ui/Query'
 import { ApiError, Tarang } from '../data/tarang'
-import { FeedId, Follow, type Post, StarredPost } from '../data/types'
+import { ArticleId, FeedId, Follow, Importance, Post, StarredPost } from '../data/types'
 
 export const Feeds = S.Record(FeedId, Follow)
 export type Feeds = typeof Feeds.Type
@@ -23,6 +25,31 @@ export class Summary extends Query.Service<Summary>()('tarangcat/Summary', {
     return () => Effect.gen(function*() {
       const all = yield* api.fetchSummary()
       return { all, now: yield* Clock.currentTimeMillis }
+    })
+  }))
+}
+
+/**
+ * One cached article for the reader, with the feed it came from: from the
+ * summary when it holds the feed, otherwise read from Tarang. A missing feed
+ * label must not make the article unreadable. Each opening reads it afresh,
+ * and nothing rereads it while it is open, since the body can be large.
+ */
+export class Article extends Query.Service<Article>()('tarangcat/Article', {
+  args: { id: ArticleId },
+  success: S.Struct({
+    post: Post,
+    feed: S.NullOr(S.Struct({ title: S.String, category: S.optionalKey(S.String), importance: Importance }))
+  }),
+  error: ApiError, staleTime: 'Infinity', idleTimeToLive: 0
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const api = yield* Tarang
+    return ({ id }) => Effect.gen(function*() {
+      const { post, feedId } = yield* api.fetchArticle(id)
+      const cached = Option.getOrUndefined(AsyncResult.value(yield* Summary.peek({})))?.all[feedId]
+      const feed = cached ?? (yield* api.fetchFollow(feedId).pipe(Effect.orElseSucceed(() => null)))
+      return { post, feed }
     })
   }))
 }
@@ -65,3 +92,4 @@ export function patchPosts(id: string, change: <A extends Post>(post: A) => A) {
 export type SummaryResult = Query.Result<typeof Summary>
 export type StarredResult = Query.Result<typeof Starred>
 export type CategoriesResult = Query.Result<typeof Categories>
+export type ArticleResult = Query.Result<typeof Article>

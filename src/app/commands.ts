@@ -1,13 +1,11 @@
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
-import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import * as Command from 'effect/ui/Command'
-import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import { Tarang } from '../data/tarang'
 import { ArticleId, FeedId } from '../data/types'
 import { ArticleWrite, BulkWrite, FeedWrite, Msg } from './model'
-import { Categories, patchPosts, Starred, Summary } from './queries'
+import { Article, Categories, patchPosts, Starred, Summary } from './queries'
 import { feedRoute, Route } from './routes'
 
 /** Rereads the lists now, as on focus or Try again. Only those shown refetch at once. */
@@ -24,25 +22,15 @@ export class ReloadCategories extends Command.Service<ReloadCategories>()('Reloa
   static readonly layer = this.toLayer(() => Effect.void)
 }
 
+export class ReloadArticle extends Command.Service<ReloadArticle>()('ReloadArticle', {
+  args: { id: ArticleId }, invalidates: ({ id }) => [Article.entry({ id })]
+}) {
+  static readonly layer = this.toLayer(() => Effect.void)
+}
+
 // Only reads switch on navigation. All writes belong to the root component,
 // so leaving the page that issued one does not interrupt it. Writes invalidate
 // the lists they change, which refetch once nothing is pending on them.
-export class LoadReader extends Command.Service<LoadReader>()('LoadReader', {
-  args: { id: ArticleId }, mode: 'switch', success: Msg
-}) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const api = yield* Tarang
-    return ({ id }) => Effect.gen(function*() {
-      const { post, feedId } = yield* api.fetchArticle(id)
-      const cached = Option.getOrUndefined(AsyncResult.value(yield* Summary.peek({})))?.all[feedId]
-      // A missing feed label must not make the article unreadable.
-      const feed = cached ?? (yield* api.fetchFollow(feedId).pipe(Effect.orElseSucceed(() => null)))
-      return Msg.ReaderLoaded({ post, title: feed?.title ?? '', back: feed ? feedRoute(feed) : Route.Home() })
-    }).pipe(Effect.catch(error => Effect.succeed(Msg.ReaderFailed({ error: error.status === 404
-      ? 'This article is no longer available in Tarang.'
-      : 'The article could not be loaded. Check the connection to Tarang and try again.' }))))
-  }))
-}
 
 // The lists show the change at once and drop it again if the write fails.
 export class WriteArticle extends Command.Service<WriteArticle>()('WriteArticle', {
@@ -131,5 +119,5 @@ export class ApplyBulk extends Command.Service<ApplyBulk>()('ApplyBulk', {
 }
 
 export const commands = Layer.mergeAll(
-  ReloadLists.layer, ReloadCategories.layer, LoadReader.layer, WriteArticle.layer, LoadEdit.layer, SaveFeed.layer, ApplyBulk.layer
+  ReloadLists.layer, ReloadCategories.layer, ReloadArticle.layer, WriteArticle.layer, LoadEdit.layer, SaveFeed.layer, ApplyBulk.layer
 )

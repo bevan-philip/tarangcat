@@ -268,3 +268,21 @@ test('a star shows at once and holds off rereading the list until Tarang confirm
   await expect.poll(() => count.summaries).toBe(2)
   await expect(page.getByRole('button', { name: 'Unstar Article 1' })).toBeEnabled()
 })
+
+test('an open article is read once and not reread when the tab shows again', async ({ page }) => {
+  const api = await mockApi(page)
+  const reads = []
+  page.on('request', req => { if (req.url().endsWith('/tarang/v1/article/1') && req.method() === 'GET') reads.push(req.url()) })
+  await page.goto('/view/1')
+  await expect(page.getByRole('heading', { name: 'Article 1', exact: true })).toBeVisible()
+  await expect.poll(() => api.writes).toEqual([{ id: 1, flags: { is_read: true } }])
+  for (const state of ['hidden', 'visible']) {
+    await page.evaluate(state => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, state)
+  }
+  await page.waitForTimeout(300)
+  expect(reads).toHaveLength(1)
+  expect(api.writes).toHaveLength(1)
+})

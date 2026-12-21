@@ -3,8 +3,11 @@ import * as Stream from 'effect/Stream'
 import * as Component from 'effect/ui/Component'
 import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
+import * as Option from 'effect/Option'
+import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import { Msg, type Model, type Reader } from '../app/model'
-import { Route } from '../app/routes'
+import type { ArticleResult } from '../app/queries'
+import { feedRoute, Route } from '../app/routes'
 import type { SettingsChange } from '../app/settings'
 import { Post } from '../data/types'
 import { articleError, articleEvents, openOriginal, starButton } from './Controls'
@@ -64,13 +67,23 @@ function loadedArticle(h: Html.H<Msg>, m: Model, title: string, post: Post) {
   )
 }
 
-export function reader(h: Html.H<Msg>, m: Model, { id, back: from, state }: Reader) {
-  const back = from ?? Route.Home()
+function failure(result: ArticleResult) {
+  const error = AsyncResult.error(result)
+  return error._tag === 'Some' && error.value.status === 404
+    ? 'This article is no longer available in Tarang.'
+    : 'The article could not be loaded. Check the connection to Tarang and try again.'
+}
+
+export function reader(h: Html.H<Msg>, m: Model, { id, back: from, confirmed }: Reader, result: ArticleResult) {
+  const loaded = Option.getOrNull(AsyncResult.value(result))
+  const feed = loaded?.feed
+  const back = from ?? (feed ? feedRoute(feed) : Route.Home())
+  const post = loaded && (confirmed ? { ...loaded.post, isRead: confirmed.is_read, isStarred: confirmed.is_starred } : loaded.post)
   const font = m.settings['reader-font'] ?? 'serif'
   const size = m.settings['reader-size'] ?? 'medium'
   const theme = m.settings['mode-theme'] ?? 'auto'
   return h.main.key(`reader-${id}`).class('reader-shell', `reader-font-${font}`, `reader-size-${size}`)
-    .attr('data-loaded', state._tag === 'Loaded' ? id : '')
+    .attr('data-loaded', post ? id : '')
     .on('keydown', ({ key, editable }) => key === 'Escape' && !editable ? Msg.Navigate({ route: back }) : undefined)
     .children(
       h.nav.class('reader-toolbar').attr('aria-label', 'Reader navigation').children(
@@ -82,11 +95,12 @@ export function reader(h: Html.H<Msg>, m: Model, { id, back: from, state }: Read
             value => ({ 'mode-theme': value === 'auto' ? null : value }))
         )
       ),
-      state._tag === 'Loaded' ? loadedArticle(h, m, state.title, state.post) : h.div.class('reader-page').children(
+      post ? loadedArticle(h, m, feed?.title ?? '', post) : h.div.class('reader-page').children(
         h.h1.attr('tabindex', '-1').onMount(focusTitle())
-          .children(state._tag === 'Failed' ? 'Article unavailable' : 'Loading article…'),
-        h.p.attr('role', 'status').children(state._tag === 'Failed' ? state.error : 'Fetching cached content from Tarang.'),
-        state._tag === 'Failed' && h.button.attr('type', 'button').on('click', Msg.RetryReader()).children('Try again')
+          .children(result._tag === 'Failure' ? 'Article unavailable' : 'Loading article…'),
+        h.p.attr('role', 'status').children(result._tag === 'Failure' ? failure(result) : 'Fetching cached content from Tarang.'),
+        result._tag === 'Failure' && h.button.attr('type', 'button').disabled(result.waiting)
+          .on('click', Msg.RetryReader()).children('Try again')
       )
     )
 }

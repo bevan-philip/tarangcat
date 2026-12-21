@@ -6,7 +6,7 @@ import type * as Component from 'effect/ui/Component'
 import { HOME_CATEGORY } from '../data/tarang'
 import type { ArticleId } from '../data/types'
 import { Alert, SaveSettings } from './browser'
-import { ApplyBulk, LoadEdit, ReloadCategories, LoadReader, ReloadLists, SaveFeed, WriteArticle } from './commands'
+import { ApplyBulk, LoadEdit, ReloadArticle, ReloadCategories, ReloadLists, SaveFeed, WriteArticle } from './commands'
 import { AppDef } from './definition'
 import {
   type ArticleWrite, type Bulk, type BulkWrite, type Editor, editorOf, type FeedWrite, type ListPage, type Model,
@@ -43,7 +43,7 @@ function pageFor(route: Route, m?: Model): Page {
     case 'Settings': return { _tag: 'Settings' }
     case 'View': {
       const back = m?.route._tag === 'Starred' ? m.route : null
-      return { _tag: 'View', reader: { id: route.params.id, back, state: { _tag: 'Loading', confirmed: null } } }
+      return { _tag: 'View', reader: { id: route.params.id, back, confirmed: null } }
     }
     case 'Edit': return { _tag: 'Edit', id: route.params.id, form: { _tag: 'Loading' } }
     case 'Add': {
@@ -76,8 +76,8 @@ export function loadPage(m: Model) {
   const { page } = m
   switch (page._tag) {
     case 'Edit': return [LoadEdit.make({ id: page.id })]
-    case 'View': return [LoadReader.make({ id: page.reader.id })]
     // The page's queries load the rest.
+    case 'View':
     case 'Add':
     case 'List':
     case 'Starred':
@@ -105,14 +105,7 @@ function settleArticle(m: Model, msg: Extract<Msg, { _tag: 'ArticleSaved' | 'Art
 
   // The lists follow through WriteArticle's patches; the open reader through its model.
   const { result } = msg
-  const page = withReader(m.page, reader => {
-    const { state } = reader
-    if (reader.id !== id) return null
-    if (state._tag === 'Loaded') {
-      return { ...reader, state: { ...state, post: { ...state.post, isRead: result.is_read, isStarred: result.is_starred } } }
-    }
-    return state._tag === 'Loading' ? { ...reader, state: { ...state, confirmed: result } } : null
-  })
+  const page = withReader(m.page, reader => reader.id === id ? { ...reader, confirmed: result } : null)
   return { ...m, articlePending, page }
 }
 
@@ -143,7 +136,7 @@ export const update = AppDef.update(($, msg) => {
     case 'Navigate': return $.run(Router.push(Route, msg.route).pipe(Command.asNoop))
     case 'RouteChanged': {
       const next: Model = { ...m, ...routeState(msg.route, m) }
-      return $.set(next).run(Command.interrupt(LoadReader), Command.interrupt(LoadEdit), ...loadPage(next))
+      return $.set(next).run(Command.interrupt(LoadEdit), ...loadPage(next))
     }
     case 'Refresh': return $.run(ReloadLists.make())
     case 'ToggleSort': return $.evolve({ page: withList(m.page, list => ({ ...list, sortOpen: !list.sortOpen })) })
@@ -158,25 +151,14 @@ export const update = AppDef.update(($, msg) => {
         ({ ...list, sortOpen: false, expanded: 'mode-expand' in msg.change ? {} : list.expanded }))
       return $.evolve({ settings, page }).run(SaveSettings.make({ settings }))
     }
-    case 'RetryReader': {
-      const page = withReader(m.page, reader =>
-        reader.state._tag === 'Failed' ? { ...reader, state: { _tag: 'Loading', confirmed: null } } : null)
-      return page === m.page ? $ : $.evolve({ page }).run(...loadPage(m))
-    }
-    case 'ReaderFailed': return $.evolve({ page: withReader(m.page, reader =>
-      reader.state._tag === 'Loading' ? { ...reader, state: { _tag: 'Failed', error: msg.error } } : null) })
-    case 'ReaderLoaded': {
+    case 'RetryReader': return m.page._tag === 'View' ? $.run(ReloadArticle.make({ id: m.page.reader.id })) : $
+    // The article query loads once per opening, so this marks it read once,
+    // queued behind any other write for it.
+    case 'ArticleOpened': {
       const { page } = m
-      if (page._tag !== 'View') return $
-      const { reader } = page
-      const { back, state } = reader
-      if (state._tag !== 'Loading') return $
-      const { confirmed } = state
-      const post = confirmed ? { ...msg.post, isRead: confirmed.is_read, isStarred: confirmed.is_starred } : msg.post
-      const next = $.evolve({ page: { ...page, reader: {
-        ...reader, back: back || msg.back, state: { _tag: 'Loaded', post, title: msg.title }
-      } } })
-      return post.isRead ? next : writeArticle(next, post.id, { _tag: 'MarkRead' })
+      const { id } = msg
+      if (page._tag !== 'View' || page.reader.id !== id || page.reader.confirmed?.is_read) return $
+      return writeArticle($, id, { _tag: 'MarkRead' })
     }
     case 'WriteArticle': return writeArticle($, msg.id, msg.write)
     case 'ArticleFailed':

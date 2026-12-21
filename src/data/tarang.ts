@@ -70,9 +70,7 @@ function toPost(article: typeof WireArticlePreview.Type): Post {
     url: article.url,
     content: '',
     summary: article.summary ?? null,
-    publishedAt,
-    // Tarang does not track a separate "updated" time.
-    updatedAt: publishedAt
+    publishedAt
   }
 }
 

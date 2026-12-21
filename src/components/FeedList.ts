@@ -58,7 +58,6 @@ export function addLink(m: Model): string {
 type FeedRow = Follow & { readonly time: number }
 
 function listData(m: Model, frequency: Importance) {
-  const date = m.settings['mode-updates'] === 'updatedAt' ? 'updatedAt' : 'publishedAt'
   const category = categoryOf(m.route)
   const feeds: FeedRow[] = []
   const frequencies = new Set<Importance>([0])
@@ -67,15 +66,15 @@ function listData(m: Model, frequency: Importance) {
     if (feed.importance === 0) {
       const tag = feed.category || HOME_CATEGORY
       let time = latest.get(tag) ?? 0
-      for (const post of feed.posts) time = Math.max(time, post[date].getTime())
+      for (const post of feed.posts) time = Math.max(time, post.publishedAt.getTime())
       latest.set(tag, time)
     }
     if (!inCategory(feed, category)) continue
     frequencies.add(feed.importance)
     if (feed.importance !== frequency) continue
     // Sort a copy, preserving Fraidycat's reverse input order for equal timestamps.
-    const posts = [...feed.posts].reverse().sort((a, b) => b[date].getTime() - a[date].getTime())
-    feeds.push({ ...feed, posts: posts.slice(0, 10), time: posts[0]?.[date].getTime() ?? 0 })
+    const posts = [...feed.posts].reverse().sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime())
+    feeds.push({ ...feed, posts: posts.slice(0, 10), time: posts[0]?.publishedAt.getTime() ?? 0 })
   }
   const sort = m.settings['sort-follows']
   feeds.sort((a, b) => {
@@ -84,7 +83,7 @@ function listData(m: Model, frequency: Importance) {
     if (sort === 'createdAt') return Number(b.id) - Number(a.id)
     return b.time - a.time || Number(b.id) - Number(a.id)
   })
-  return { feeds, frequencies, latest, date } as const
+  return { feeds, frequencies, latest } as const
 }
 
 // Scrolling is local to the tab strip. Its observer and press-and-hold timer
@@ -154,7 +153,6 @@ const choices: readonly (readonly [SettingsChange, string, string?])[] = [
   [{ 'sort-follows': null }, 'Recent Posts'],
   [{ 'sort-follows': 'createdAt' }, 'Recently Followed'],
   [{ 'sort-follows': 'title' }, 'A to Z', 'sep'],
-  [{ 'mode-updates': 'updatedAt' }, 'Show Post Updates'],
   [{ 'mode-expand': 'all' }, 'Expand All'],
   [{ 'mode-theme': 'dark' }, 'Dark Mode', 'dark-mode'],
   [{ 'mode-theme': 'light' }, 'Light Mode', 'light-mode']
@@ -229,7 +227,7 @@ function postRow(h: Html.H<Msg>, m: Model, post: Post, time: number) {
   )
 }
 
-function feedRow(h: Html.H<Msg>, m: Model, list: ListPage, bulk: ListPage['bulk'], feed: FeedRow, date: 'updatedAt' | 'publishedAt') {
+function feedRow(h: Html.H<Msg>, m: Model, list: ListPage, bulk: ListPage['bulk'], feed: FeedRow) {
   const { posts, time } = feed
   const age = minutesAgo(time, m.now)
   const expanded = list.expanded[feed.id] ?? (m.settings['mode-expand'] === 'all')
@@ -246,7 +244,7 @@ function feedRow(h: Html.H<Msg>, m: Model, list: ListPage, bulk: ListPage['bulk'
     ),
     h.div.class('extra', expanded ? 'all' : 'trunc').children(
       posts.length > 0 && h.div.class('post').children(
-        h.ol.class('title').children(posts.map(post => postRow(h, m, post, post[date].getTime()))),
+        h.ol.class('title').children(posts.map(post => postRow(h, m, post, post.publishedAt.getTime()))),
         collapse(h, feed.id, expanded)
       )
     )
@@ -266,7 +264,7 @@ function intro(h: Html.H<Msg>, m: Model) {
 
 export function feedList(h: Html.H<Msg>, m: Model, list: ListPage) {
   const frequency = frequencyFor(m)
-  const { feeds, frequencies, latest, date } = listData(m, frequency)
+  const { feeds, frequencies, latest } = listData(m, frequency)
   const bulk = list.bulk?.category === categoryOf(m.route) && list.bulk.frequency === frequency ? list.bulk : null
   return h.div.id('follows').key('follows').onMount(articleEvents()).children(
     tabs(h, m, latest),
@@ -276,7 +274,7 @@ export function feedList(h: Html.H<Msg>, m: Model, list: ListPage) {
       bulkFeeds(h, m, bulk, frequency, feeds)
     ),
     refreshAlert(h, m),
-    feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => feedRow(h, m, list, bulk, feed, date)))
+    feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => feedRow(h, m, list, bulk, feed)))
       : bulk ? h.p('No feeds at this frequency.') : m.refreshState === 'ok' && intro(h, m)
   )
 }

@@ -71,7 +71,6 @@ export const Post = Schema.Struct({
   title: Schema.String,
   url: Schema.String,
   publishedAt: Schema.Date,
-  updatedAt: Schema.Date,
   content: Schema.String,
   summary: Schema.NullOr(Schema.String)
 })

@@ -2,7 +2,6 @@ import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 
 const SortFollows = S.Literals(['createdAt', 'title'])
-const UpdatedAt = S.Literal('updatedAt')
 const ExpandAll = S.Literal('all')
 export const Theme = S.Literals(['light', 'dark'])
 export const ReaderFont = S.Literals(['serif', 'sans', 'mono'])
@@ -13,7 +12,6 @@ export const ReaderSize = S.Literals(['small', 'medium', 'large'])
 const stored = <A extends S.Top>(schema: A) => S.optionalKey(schema.pipe(S.catchDecoding(() => Effect.succeedNone)))
 export const Settings = S.Struct({
   'sort-follows': stored(SortFollows),
-  'mode-updates': stored(UpdatedAt),
   'mode-expand': stored(ExpandAll),
   'mode-theme': stored(Theme),
   'reader-font': stored(ReaderFont),
@@ -25,7 +23,6 @@ export type Settings = typeof Settings.Type
 const change = <A extends S.Top>(schema: A) => S.optionalKey(S.NullOr(schema))
 export const SettingsChange = S.Struct({
   'sort-follows': change(SortFollows),
-  'mode-updates': change(UpdatedAt),
   'mode-expand': change(ExpandAll),
   'mode-theme': change(Theme),
   'reader-font': change(ReaderFont),

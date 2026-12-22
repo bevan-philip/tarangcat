@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { defineConfig } from 'vite'
+import { faviconsFromEnvironment } from './favicons.mjs'
 
 const here = import.meta.dirname
 
@@ -74,6 +75,22 @@ function contentSecurityPolicy() {
   }
 }
 
+/**
+ * Feed icons in development, as serve.mjs answers them.
+ * @returns {import('vite').Plugin}
+ */
+function feedIcons() {
+  return {
+    name: 'tarangcat:feed-icons',
+    configureServer({ config, middlewares }) {
+      const favicon = faviconsFromEnvironment(config.env['TARANG_API_BASE'])
+      middlewares.use((req, res, next) => {
+        favicon(req, res).then((answered) => { if (!answered) next() }, next)
+      })
+    }
+  }
+}
+
 export default defineConfig(/** @returns {Promise<import('vite').UserConfig>} */ async () => ({
   envPrefix: ['VITE_', 'TARANG_'],
   define: {
@@ -97,5 +114,5 @@ export default defineConfig(/** @returns {Promise<import('vite').UserConfig>} */
     // One entry chunk: nothing to preload.
     modulePreload: { polyfill: false }
   },
-  plugins: [readerFontLicences(), contentSecurityPolicy()]
+  plugins: [readerFontLicences(), contentSecurityPolicy(), feedIcons()]
 }))

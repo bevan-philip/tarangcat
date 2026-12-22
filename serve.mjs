@@ -4,15 +4,19 @@
 //
 //   node serve.mjs [port]
 //
+// Set TARANG_API_BASE here too, not only when building, to show feed icons (favicons.mjs).
+//
 
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, sep } from 'node:path'
 import { promisify } from 'node:util'
 import zlib from 'node:zlib'
+import { faviconsFromEnvironment } from './favicons.mjs'
 
 const port = Number(process.argv[2] ?? 8080)
 const root = join(import.meta.dirname, 'dist')
+const favicon = faviconsFromEnvironment()
 
 /** @type {Record<string, string>} */
 const MIME = {
@@ -91,6 +95,7 @@ createServer(async (req, res) => {
     res.writeHead(405, { Allow: 'GET, HEAD' }).end()
     return
   }
+  if (await favicon(req, res)) return
   let path
   try {
     const { pathname } = new URL(req.url ?? '/', 'http://localhost')

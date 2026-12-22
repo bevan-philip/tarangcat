@@ -13,7 +13,7 @@ import { ArticleId, FeedId, Follow, Importance, Post, StarredPost } from '../dat
 export const Feeds = S.Record(FeedId, Follow)
 export type Feeds = typeof Feeds.Type
 
-/** Set at build time (build.mjs) from the sources, so a deploy drops saved lists. */
+/** Set at build time (vite.config.mjs) from the sources, so a deploy drops saved lists. */
 declare const __TARANGCAT_BUILD__: string
 
 // Tarang's scheduler fetches the feeds. These reads follow its SQLite state:

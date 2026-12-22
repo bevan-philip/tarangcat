@@ -17,7 +17,7 @@ Everything here downwards is all LLM-speak. You've been warned.
 
 ## Requirements
 
-Node.js 20.11 or later, pnpm, and a running Tarang instance with the `/tarang/v1` API are required. `pnpm build` produces `dist/`. Use `pnpm serve` or [configure the server for application routes](docs/deployment.md) so deep links work.
+Node.js 20.19 or 22.12 and later, pnpm, and a running Tarang instance with the `/tarang/v1` API are required. `pnpm build` produces `dist/`. Use `pnpm serve` or [configure the server for application routes](docs/deployment.md) so deep links work.
 
 ## Development checks
 

@@ -5,11 +5,11 @@
   "type": "module",
   "description": "Fraidycat's interface, fed from Tarang's API.",
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "build": "node build.mjs",
-    "dev": "node build.mjs --watch",
+    "build": "vite build",
+    "dev": "vite",
     "serve": "node serve.mjs",
     "test": "node --test test/adapter.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -22,8 +22,8 @@
   "devDependencies": {
     "@playwright/test": "^1.62.1",
     "@types/node": "^22.20.0",
-    "esbuild": "^0.28.1",
     "sass": "^1.102.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vite": "8.4.4"
   }
 }

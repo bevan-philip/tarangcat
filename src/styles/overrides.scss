@@ -176,14 +176,14 @@ button.article-star {
 
 @font-face {
   font-family: 'Reader Inter';
-  src: url('/fonts/reader/InterVariable.woff2') format('woff2');
+  src: url('../../vendor/reader-fonts/InterVariable.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Reader Inter';
-  src: url('/fonts/reader/InterVariable-Italic.woff2') format('woff2');
+  src: url('../../vendor/reader-fonts/InterVariable-Italic.woff2') format('woff2');
   font-weight: 100 900;
   font-style: italic;
   font-display: swap;
@@ -192,7 +192,7 @@ button.article-star {
   @each $style, $weight, $slant in ('Regular' 400 normal, 'Italic' 400 italic, 'Bold' 700 normal, 'BoldItalic' 700 italic) {
     @font-face {
       font-family: $name;
-      src: url('/fonts/reader/#{$file}-#{$style}.woff2') format('woff2');
+      src: url('../../vendor/reader-fonts/#{$file}-#{$style}.woff2') format('woff2');
       font-weight: $weight;
       font-style: $slant;
       font-display: swap;

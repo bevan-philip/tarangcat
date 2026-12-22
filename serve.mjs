@@ -1,6 +1,6 @@
 //
 // Serve the application and its built assets. Not a dev server: it does
-// not rebuild on change — run `node build.mjs --watch` alongside it.
+// not rebuild on change. For development, run `pnpm dev` (Vite) instead.
 //
 //   node serve.mjs [port]
 //

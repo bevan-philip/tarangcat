@@ -12,9 +12,8 @@ import {
 
 export type { Follow, Post, StarredPost } from './types'
 
-/** Set at build time (build.mjs); '' means same-origin. */
-declare const __TARANG_API_BASE__: string
-const API_BASE = typeof __TARANG_API_BASE__ === 'undefined' ? '' : __TARANG_API_BASE__
+/** Set at build time (TARANG_API_BASE); '' means same-origin. */
+const API_BASE = import.meta.env.TARANG_API_BASE ?? ''
 
 /**
  * Fraidycat's home tab. Feeds without a chosen category are stored in a real Tarang

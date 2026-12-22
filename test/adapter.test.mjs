@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test, before, after } from 'node:test'
 
-import esbuild from 'esbuild'
+import { build } from 'vite'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 
@@ -14,17 +14,17 @@ let temporaryDirectory
 before(async () => {
   // Keep the compiled adapter under the project so it imports the same Effect runtime.
   temporaryDirectory = await mkdtemp(join(process.cwd(), '.tarangcat-adapter-'))
-  const output = join(temporaryDirectory, 'tarang.mjs')
-  await esbuild.build({
-    entryPoints: [join(process.cwd(), 'src', 'data', 'tarang.ts')],
-    bundle: true,
-    packages: 'external',
-    format: 'esm',
-    platform: 'node',
-    outfile: output,
-    define: { __TARANG_API_BASE__: '""' }
+  // A server build leaves the packages external and the API base unset (same-origin).
+  await build({
+    configFile: false,
+    logLevel: 'silent',
+    build: {
+      ssr: join(process.cwd(), 'src', 'data', 'tarang.ts'),
+      outDir: temporaryDirectory,
+      rolldownOptions: { output: { entryFileNames: 'tarang.mjs' } }
+    }
   })
-  adapter = await import(pathToFileURL(output).href)
+  adapter = await import(pathToFileURL(join(temporaryDirectory, 'tarang.mjs')).href)
 })
 
 after(async () => {

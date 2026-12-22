@@ -12,7 +12,7 @@ test('the server serves only app routes and real files, not missing assets or AP
   }
   expect((await request.get('/tag/%ZZ')).status()).toBe(400)
   const script = (await (await request.get('/')).text()).match(/src="(\/assets\/[^"]+)"/)[1]
-  const icon = (await (await request.get(script)).text()).match(/\/assets\/gear-[0-9A-F]{8}\.svg/)[0]
+  const icon = (await (await request.get(script)).text()).match(/\/assets\/gear-[\w-]{8}\.svg/)[0]
   expect((await request.get(icon)).headers()['content-type']).toContain('image/svg+xml')
 })
 
@@ -100,8 +100,8 @@ test('the list uses the fonts the shell preloads, fetching each once, and every 
   expect(preloads).toHaveLength(2)
   for (const font of preloads) expect(fonts.filter(path => path === font), font).toHaveLength(1)
 
-  const css = await (await request.get(html.match(/rel="stylesheet" href="([^"]+)"/)[1])).text()
-  const all = [...css.matchAll(/url\("([^"]+\.woff2)"\)/g)].map(match => match[1])
+  const css = await (await request.get(html.match(/rel="stylesheet"[^>]* href="([^"]+)"/)[1])).text()
+  const all = [...css.matchAll(/url\("?([^")]+\.woff2)"?\)/g)].map(match => match[1])
   expect(all.length).toBeGreaterThan(preloads.length)
   for (const font of all) {
     const response = await request.get(font)

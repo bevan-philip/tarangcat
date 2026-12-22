@@ -9,6 +9,7 @@ import { Msg, type Model, type Reader } from '../app/model'
 import type { ArticleResult } from '../app/queries'
 import { feedRoute, Route } from '../app/routes'
 import type { SettingsChange } from '../app/settings'
+import { readFailure } from '../data/tarang'
 import { Post } from '../data/types'
 import { articleError, articleEvents, openOriginal, starButton } from './Controls'
 import { renderArticle } from './sanitization'
@@ -68,10 +69,10 @@ function loadedArticle(h: Html.H<Msg>, m: Model, title: string, post: Post) {
 }
 
 function failure(result: ArticleResult) {
-  const error = AsyncResult.error(result)
-  return error._tag === 'Some' && error.value.status === 404
+  const error = Option.getOrUndefined(AsyncResult.error(result))
+  return error?.status === 404
     ? 'This article is no longer available in Tarang.'
-    : 'The article could not be loaded. Check the connection to Tarang and try again.'
+    : readFailure('The article could not be loaded.', error)
 }
 
 export function reader(h: Html.H<Msg>, m: Model, { id, back: from, confirmed }: Reader, result: ArticleResult) {

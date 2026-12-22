@@ -30,6 +30,13 @@ export class ApiError extends Schema.TaggedError<ApiError>()('ApiError', {
   message: Schema.String
 }) {}
 
+/** What went wrong with a read, for the person looking at the page. */
+export function readFailure(what: string, error: ApiError | undefined) {
+  return error?.reason === 'InvalidResponse'
+    ? `${what} Tarang answered in a form this version of tarangcat does not understand. The browser console has the details.`
+    : `${what} Check the connection to Tarang and try again.`
+}
+
 // Without a limit, a request that never settles stops the lists refetching and
 // leaves a save pending for good. Adding a feed waits for Tarang to discover it.
 const TIMEOUT = '30 seconds'
@@ -134,6 +141,8 @@ export function makeTarang(request: typeof fetch) {
     return Effect.gen(function* () {
       const { body, status } = yield* send(path, init, 'json', timeout)
       return yield* Schema.decodeUnknownEffect(schema)(body).pipe(
+        // The message says what did not match, for whoever reads the console.
+        Effect.tapError(error => Effect.logError(`Invalid response to ${init.method ?? 'GET'} ${path}`, error.message)),
         Effect.mapError(() => new ApiError({ reason: 'InvalidResponse', status,
           message: `Invalid response to ${init.method ?? 'GET'} ${path}` }))
       )

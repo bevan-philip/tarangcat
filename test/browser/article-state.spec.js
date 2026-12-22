@@ -315,3 +315,14 @@ test('a list that never arrives reports a failure and the next refresh recovers'
   await page.clock.runFor(61_000)
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test('a list in an unknown form is not blamed on the connection', async ({ page }) => {
+  await mockApi(page)
+  const logs = []
+  page.on('console', message => logs.push(message.text()))
+  await page.route('**/tarang/v1/summary', route => route.fulfill({ json: { feeds: [{ pk: 'x' }] } }))
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('in a form this version of tarangcat does not understand')
+  await expect(page.getByRole('alert')).not.toContainText('Check the connection')
+  await expect.poll(() => logs.join('\n')).toMatch(/Invalid response to GET \/tarang\/v1\/summary[^]*feeds/)
+})

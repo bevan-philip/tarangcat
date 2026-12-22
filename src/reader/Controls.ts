@@ -7,8 +7,9 @@ import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { Msg, type Model } from '../app/model'
 import { WriteArticle } from '../app/commands'
-import { sessionStart, type StarredResult, type SummaryResult } from '../app/queries'
+import { sessionStart, type StarredResult } from '../app/queries'
 import { Route } from '../app/routes'
+import { type ApiError, readFailure } from '../data/tarang'
 import { ArticleId, type Post } from '../data/types'
 import { articleLabel, safeUrl } from './sanitization'
 
@@ -107,14 +108,14 @@ function savedAt(result: AsyncResult.AsyncResult<unknown, unknown>) {
 
 // A failed read keeps showing the last list, if any, until a retry succeeds. A
 // list saved by an earlier visit says when it was read, until Tarang replaces it.
-export function refreshAlert(h: Html.H<Msg>, result: SummaryResult | StarredResult) {
+export function refreshAlert(h: Html.H<Msg>, result: AsyncResult.AsyncResult<unknown, ApiError>) {
   const retrying = result.waiting
   const saved = savedAt(result)
   if (result._tag !== 'Failure') {
     return saved !== null && retrying && h.p.attr('role', 'status').children(`Showing the list from ${saved}. Refreshing…`)
   }
   return h.p.attr('role', 'alert').children(
-    'Articles could not be refreshed. Check the connection to Tarang and try again. ',
+    readFailure('Articles could not be refreshed.', Option.getOrUndefined(AsyncResult.error(result))), ' ',
     saved === null ? '' : `Showing the list from ${saved}. `,
     h.button.attr('type', 'button').disabled(retrying).on('click', Msg.Refresh())
       .children(retrying ? 'Trying again…' : 'Try again')

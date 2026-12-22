@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as S from 'effect/Schema'
 import * as Command from 'effect/ui/Command'
-import { ApiError, Tarang } from '../data/tarang'
+import { ApiError, readFailure, Tarang } from '../data/tarang'
 import { ArticleId, FeedId, WireArticleState } from '../data/types'
 import { ArticleWrite, BulkWrite, FeedWrite, Msg } from './model'
 import { Article, Categories, patchPosts, Starred, Summary } from './queries'
@@ -55,7 +55,7 @@ export class LoadEdit extends Command.Service<LoadEdit>()('LoadEdit', {
       onSuccess: ({ url, title, category, importance, feed }) =>
         Msg.EditLoaded({ draft: { url, title, category: category ?? '', importance, feed } }),
       onFailure: error => Msg.EditFailed({ error: error.status === 404
-        ? 'This feed is no longer available in Tarang.' : 'The feed could not be loaded. Try again.' })
+        ? 'This feed is no longer available in Tarang.' : readFailure('The feed could not be loaded.', error) })
     }))
   }))
 }

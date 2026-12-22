@@ -325,7 +325,7 @@ test('edit load failures can be retried', async ({ page }) => {
   let status = 503
   await page.route('**/tarang/v1/feed/42', route => route.fulfill({ status }))
   await page.goto('/edit/42')
-  await expect(page.getByRole('alert')).toHaveText('The feed could not be loaded. Try again.')
+  await expect(page.getByRole('alert')).toHaveText('The feed could not be loaded. Check the connection to Tarang and try again.')
   status = 404
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByRole('alert')).toHaveText('This feed is no longer available in Tarang.')

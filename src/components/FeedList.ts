@@ -11,9 +11,10 @@ import type { Settings, SettingsChange } from '../app/settings'
 import { images, svg } from '../assets'
 import { HOME_CATEGORY } from '../data/tarang'
 import { type FeedId, Importance, type Follow, type Post } from '../data/types'
-import { articleError, articleEvents, articleLink, refreshAlert, starButton } from '../reader/Controls'
+import { articleError, articleEvents, articleLink, starButton } from '../reader/Controls'
 import { articleLabel } from '../reader/sanitization'
 import { bulkFeeds, feedSelection } from './BulkFeeds'
+import { refreshAlert } from './RefreshAlert'
 
 function minutesAgo(time: number, now: number) {
   return Math.round(Math.abs(Math.floor(now / 1000) - Math.floor(time / 1000)) / 60)

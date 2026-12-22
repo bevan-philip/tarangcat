@@ -45,6 +45,35 @@ function readerFontLicences() {
   }
 }
 
+/**
+ * A second barrier behind DOMPurify, should article HTML ever get past it: only the
+ * bundle runs, and it talks only to Tarang. In a meta tag, as only the build knows
+ * Tarang's origin. The development server is left out, since it injects scripts.
+ * @returns {import('vite').Plugin}
+ */
+function contentSecurityPolicy() {
+  let connect = "'self'"
+  return {
+    name: 'tarangcat:content-security-policy',
+    apply: 'build',
+    configResolved({ env }) {
+      const base = env['TARANG_API_BASE']
+      if (base) connect += ` ${new URL(base).origin}`
+    },
+    transformIndexHtml() {
+      const content = [
+        "default-src 'none'", "script-src 'self'", "font-src 'self'",
+        // Effect UI sets style attributes, as on the router's hidden announcer.
+        "style-src 'self' 'unsafe-inline'",
+        // Articles and favicons load images from anywhere.
+        "img-src 'self' http: https:",
+        `connect-src ${connect}`, "base-uri 'none'", "form-action 'none'"
+      ].join('; ')
+      return [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content }, injectTo: 'head-prepend' }]
+    }
+  }
+}
+
 export default defineConfig(/** @returns {Promise<import('vite').UserConfig>} */ async () => ({
   envPrefix: ['VITE_', 'TARANG_'],
   define: {
@@ -68,5 +97,5 @@ export default defineConfig(/** @returns {Promise<import('vite').UserConfig>} */
     // One entry chunk: nothing to preload.
     modulePreload: { polyfill: false }
   },
-  plugins: [readerFontLicences()]
+  plugins: [readerFontLicences(), contentSecurityPolicy()]
 }))

@@ -32,6 +32,7 @@ It is meant to run on a private network such as a tailnet, with [`serve.mjs`](se
 
 - Effect UI is experimental, so `effect` is pinned to an exact version. Run `pnpm test:browser` when upgrading it.
 - A new route in `src/app/routes.ts` also needs adding to `appPath` in `serve.mjs`; a browser test checks that they agree.
+- The build adds a content security policy (`contentSecurityPolicy` in [`vite.config.mjs`](vite.config.mjs)). The page can only connect to its own origin and `TARANG_API_BASE`.
 - Opening an article's original from the browser's context menu cannot mark it read: the page never sees that navigation. `articleEvents` in [`src/reader/Controls.ts`](src/reader/Controls.ts) handles the clicks it can see.
 - OPML and Fraidycat's activity sparklines are deferred, not dropped.
 - Where third-party files came from, and how to update them: [Fraidycat](vendor/fraidycat/VENDORED.md), [reader fonts](vendor/reader-fonts/README.md).

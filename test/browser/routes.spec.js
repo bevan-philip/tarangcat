@@ -124,3 +124,33 @@ test('the server answers every route the app defines', async ({ request }) => {
     await remove()
   }
 })
+
+test('the page runs only its own scripts and uses nothing its policy blocks', async ({ page }) => {
+  await page.addInitScript(() => {
+    window['blocked'] = []
+    document.addEventListener('securitypolicyviolation', event => window['blocked'].push(event.violatedDirective))
+  })
+  const post = { pk: 9, title: 'Nine', url: 'https://example.test/9', summary: null, published_at: 1, retrieved_at: 1, is_read: true, is_starred: false }
+  await page.route('https://example.test/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }))
+  await page.route('**/tarang/v1/summary', route => route.fulfill({ json: { feeds: [{
+    pk: 1, name: 'Feed', url: 'https://example.test/feed', category: null, refresh_interval: 300, articles: [post]
+  }] } }))
+  await page.route('**/tarang/v1/article/9', route => route.fulfill({
+    json: { ...post, feed: 1, content: '<p>Body</p><img src="https://example.test/a.svg">' }
+  }))
+  await page.goto('/')
+  await expect(page.locator('a.url')).toHaveText('Feed')
+  await page.getByRole('link', { name: 'Nine' }).click()
+  await expect(page.locator('.reader-content img')).toBeAttached()
+  await page.goto('/add')
+  await expect(page.getByLabel('URL', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => window['blocked'])).toEqual([])
+
+  await page.evaluate(() => {
+    const script = document.createElement('script')
+    script.textContent = 'window.injected = true'
+    document.body.append(script)
+  })
+  await expect.poll(() => page.evaluate(() => window['blocked'])).toEqual([expect.stringContaining('script-src')])
+  expect(await page.evaluate(() => window['injected'])).toBeUndefined()
+})

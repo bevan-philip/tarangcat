@@ -80,9 +80,11 @@ export class SaveFeed extends Command.Service<SaveFeed>()('SaveFeed', {
           yield* api.editFollow(write.id, write.draft)
           return Msg.FeedSaved({ route: feedRoute(write.draft) })
         case 'Add': {
-          // Discovery may change both the website and the title. Use the saved feed.
+          // The feed exists from here on: a failed read must not look like a failed
+          // save, or saving again would add it twice.
           const created = yield* api.addFollow(write.draft)
-          return Msg.FeedSaved({ route: feedRoute(yield* api.fetchFollow(created)) })
+          const saved = yield* api.fetchFollow(created).pipe(Effect.orElseSucceed(() => write.draft))
+          return Msg.FeedSaved({ route: feedRoute(saved) })
         }
       }
     }).pipe(Effect.catch(error => Effect.succeed(Msg.SaveFailed({ message: error.message }))))

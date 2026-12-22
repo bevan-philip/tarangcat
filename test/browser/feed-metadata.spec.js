@@ -118,3 +118,25 @@ test('a discovery error is shown and leaves the add form usable', async ({ page 
   await expect(url).toBeEnabled()
   await expect(url).toHaveValue('https://example.test/homepage')
 })
+
+test('a feed that was added but cannot be read back still counts as saved', async ({ page }) => {
+  let posts = 0
+  const dialogs = []
+  page.on('dialog', dialog => {
+    dialogs.push(dialog.message())
+    return dialog.accept()
+  })
+  await page.route('**/tarang/v1/summary', route => route.fulfill({ json: { feeds: posts ? [feed()] : [] } }))
+  await page.route('**/tarang/v1/category/*', route => route.fulfill({ json: { id: home.pk } }))
+  await page.route('**/tarang/v1/feed', route => {
+    posts++
+    return route.fulfill({ json: { id: 42 } })
+  })
+  await page.route('**/tarang/v1/feed/42', route => route.fulfill({ status: 503 }))
+  await page.goto('/add')
+  await page.getByLabel('URL', { exact: true }).fill('https://example.test/homepage')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.locator('a.url')).toHaveText('Detected title')
+  expect(posts).toBe(1)
+  expect(dialogs).toEqual([])
+})

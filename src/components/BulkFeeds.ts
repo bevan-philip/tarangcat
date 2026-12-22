@@ -11,7 +11,7 @@ export function feedSelection(h: Html.H<Msg>, m: Model, bulk: Bulk, feed: Follow
     .on('input', ({ checked }) => Msg.ChangeBulk({ selected: { ...bulk.selected, [feed.id]: checked } }))
 }
 
-function operationFields(h: Html.H<Msg>, m: Model, bulk: Bulk, categories: Categories) {
+function operationFields(h: Html.H<Msg>, bulk: Bulk, categories: Categories) {
   return h.div.class('bulk-fields').children(
     h.div.children(
       h.label.attr('for', 'bulk-action').children('Action'),
@@ -58,7 +58,7 @@ function bulkPanel(h: Html.H<Msg>, m: Model, bulk: Bulk, feeds: readonly Follow[
         })).children('Select all'),
         h.button.attr('type', 'button').on('click', Msg.ChangeBulk({ selected: {} })).children('Clear selection')
       ),
-      operationFields(h, m, bulk, categories),
+      operationFields(h, bulk, categories),
       bulk.operation === 'category' && categories._tag === 'Failed' && h.p.attr('role', 'status').children(
         categoryLoadError, ' ', h.button.attr('type', 'button').on('click', Msg.RetryCategories()).children('Retry categories')
       ),

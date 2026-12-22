@@ -60,3 +60,13 @@ test('unsafe article URLs are not published, and a missing article has no metada
   await expect(page).toHaveTitle('tarangcat')
   expect(await metadata(page)).toEqual(defaults)
 })
+
+test('the body is marked up apart from the reader controls', async ({ page }) => {
+  await page.goto('/view/1')
+  const body = page.getByRole('article')
+  await expect(body).toContainText('Along the ridge.')
+  await expect(body.getByRole('button')).toHaveCount(0)
+  await expect(body.getByRole('link', { name: 'Open original' })).toHaveCount(0)
+  // Web Clipper takes a lone link in a dated element after the heading for the author.
+  await expect(page.locator('h1 ~ *')).toHaveCount(0)
+})

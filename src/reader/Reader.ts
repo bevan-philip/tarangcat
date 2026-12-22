@@ -51,8 +51,12 @@ function loadedArticle(h: Html.H<Msg>, m: Model, title: string, post: FullPost) 
   const published = post.publishedAt
   return h.div.class('reader-page').children(
     h.header.class('reader-heading').children(
-      h.p.class('reader-source').children(title),
-      h.h1.attr('tabindex', '-1').onMount(focusTitle()).children(post.title || '(untitled)'),
+      // Clippers take a lone link beside the heading and a date for the author,
+      // so the heading is grouped apart from Open original.
+      h.hgroup(
+        h.p.class('reader-source').children(title),
+        h.h1.attr('tabindex', '-1').onMount(focusTitle()).children(post.title || '(untitled)')
+      ),
       h.div.class('reader-meta').onMount(articleEvents()).children(
         starButton(h, post),
         Number.isFinite(Number(published)) && h.time.attr('datetime', published.toISOString()).children(
@@ -62,7 +66,8 @@ function loadedArticle(h: Html.H<Msg>, m: Model, title: string, post: FullPost) 
       ),
       articleError(h, m, post.id)
     ),
-    h.div.class('reader-content').onMount(articleBody({
+    // By role, as the vendored sheet styles every <article> as its own page.
+    h.div.class('reader-content').attr('role', 'article').onMount(articleBody({
       content: post.content, summary: post.summary, url: post.url
     }))
   )

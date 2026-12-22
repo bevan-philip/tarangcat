@@ -7,6 +7,7 @@ import { feedForm } from './components/FeedForm'
 import { addLink, feedList } from './components/FeedList'
 import { settings } from './components/Settings'
 import { starred } from './components/Starred'
+import { articleHead } from './reader/metadata'
 import { reader } from './reader/Reader'
 import { subscriptions } from './app/browser'
 import { categoriesFrom, visibleCategories } from './app/categories'
@@ -69,5 +70,8 @@ export const App = AppDef.make({
     return $.set(model).run(...loadPage(model))
   },
   update, subscriptions, view,
-  head: () => defaultHead
+  head: ({ model, queries }) => {
+    const loaded = model.page._tag === 'View' ? Option.getOrNull(AsyncResult.value(queries.article)) : null
+    return loaded ? articleHead(loaded.post, loaded.feed?.title) : defaultHead
+  }
 })

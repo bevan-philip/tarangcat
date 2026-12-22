@@ -1,6 +1,6 @@
 //
-// Build: esbuild for the bundle, dart-sass for the stylesheet, content hashes on both,
-// plus the vendored images and fonts.
+// Build: esbuild for the bundle, dart-sass for the stylesheet, content hashes on both
+// and on the vendored images, plus the vendored fonts.
 //
 //   node build.mjs [--watch] [--dev]
 //
@@ -11,7 +11,7 @@
 //
 
 import { createHash } from 'node:crypto'
-import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, extname, join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -50,21 +50,17 @@ async function emit(name, contents) {
 }
 
 //
-// The vendored images, copied verbatim and mapped by bare name, which is how the view
+// The vendored images, content-hashed and mapped by bare name, which is how the view
 // refers to them (upstream got the same map from Parcel's glob imports).
 //
-async function copyImages() {
+async function emitImages() {
   const source = join(vendor, 'images')
-  const target = join(outDir, 'images')
-  await mkdir(target, { recursive: true })
-
   const manifest = { png: {}, svg: {}, webp: {} }
-  for (const file of await readdir(source)) {
+  await Promise.all((await readdir(source)).map(async (file) => {
     const extension = extname(file).slice(1)
-    if (!(extension in manifest)) continue
-    await cp(join(source, file), join(target, file))
-    manifest[extension][basename(file, extname(file))] = `/images/${file}`
-  }
+    if (!(extension in manifest)) return
+    manifest[extension][basename(file, extname(file))] = await emit(file, await readFile(join(source, file)))
+  }))
   return manifest
 }
 
@@ -111,7 +107,7 @@ async function buildScript(assetManifest) {
   return emit('app.js', result.outputFiles[0].contents)
 }
 
-function indexHtml({ script, style }) {
+function indexHtml({ script, style, images }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -122,8 +118,8 @@ function indexHtml({ script, style }) {
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
 
-  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="${images.png['favicon-32']}">
+  <link rel="icon" type="image/png" sizes="16x16" href="${images.png.favicon}">
 
   <link rel="stylesheet" href="${style}">
 </head>
@@ -139,10 +135,10 @@ async function build() {
   await rm(outDir, { recursive: true, force: true })
   await mkdir(assetsDir, { recursive: true })
 
-  const [assetManifest] = await Promise.all([copyImages(), copyFonts()])
+  const [images] = await Promise.all([emitImages(), copyFonts()])
 
-  const [style, script] = await Promise.all([buildStyles(), buildScript(assetManifest)])
-  await writeFile(join(outDir, 'index.html'), indexHtml({ script, style }))
+  const [style, script] = await Promise.all([buildStyles(), buildScript(images)])
+  await writeFile(join(outDir, 'index.html'), indexHtml({ script, style, images }))
 
   console.log(`built ${script} and ${style}${apiBase ? ` (api: ${apiBase})` : ''}`)
 }

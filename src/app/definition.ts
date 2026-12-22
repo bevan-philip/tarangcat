@@ -22,6 +22,8 @@ export const AppDef = Html.component({
     article: {
       query: Article,
       args: ({ model: { page } }) => page._tag === 'View' ? { id: page.reader.id } : undefined,
+      // By default the last article opened shows until the next one loads.
+      dropPrevious: true,
       // Opening an unread article marks it as read.
       onChange: result => AsyncResult.isSuccess(result) && !result.value.post.isRead
         ? Msg.ArticleOpened({ id: result.value.post.id }) : undefined

@@ -114,6 +114,31 @@ test('opens cached content, preserves formatting, and returns to the same catego
   expect(errors).toEqual([])
 })
 
+for (const direct of [false, true]) {
+  test(`never shows the previous article while the next one loads, ${direct ? 'directly' : 'through the list'}`, async ({ page }) => {
+    await mockApi(page)
+    await openReader(page)
+    if (direct) {
+      // Back to a pushed entry moves from one article to another with no list between.
+      await page.evaluate(() => history.pushState(null, '', '/view/2'))
+      await page.evaluate(() => history.pushState(null, '', '/view/2'))
+    }
+    let release
+    const held = new Promise(resolve => { release = resolve })
+    await page.route('**/tarang/v1/article/2', async route => {
+      if (route.request().method() === 'GET') await held
+      await route.fallback()
+    })
+    await page.goBack()
+    if (!direct) await page.getByRole('link', { name: 'Article 2', exact: true }).click()
+    await expect(page).toHaveURL('/view/2')
+    await expect(page.getByRole('heading', { name: 'Loading article…' })).toBeFocused()
+    await expect(page.locator('.reader-content')).toHaveCount(0)
+    release()
+    await expect(page.getByRole('heading', { name: 'Article 2', exact: true })).toBeFocused()
+  })
+}
+
 test('middle-click and modifier-click open the original while Enter opens the reader', async ({ page, context }, testInfo) => {
   // Serve the original from another origin so native tab navigation needs no popup interception.
   const source = new URL('/original-article.html', testInfo.project.use.baseURL)

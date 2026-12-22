@@ -2,6 +2,7 @@
 // Authentication is supplied by the deployment boundary.
 
 import * as Context from 'effect/Context'
+import type * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Schema from 'effect/Schema'
@@ -23,11 +24,16 @@ export const HOME_CATEGORY = '\u{1f3e0}'
 
 // A Schema, so a query can keep it in its results.
 export class ApiError extends Schema.TaggedError<ApiError>()('ApiError', {
-  reason: Schema.Literals(['Network', 'Http', 'InvalidResponse']),
-  /** HTTP status, or zero when the network request itself failed. */
+  reason: Schema.Literals(['Network', 'Timeout', 'Http', 'InvalidResponse']),
+  /** HTTP status, or zero when no response arrived. */
   status: Schema.Number,
   message: Schema.String
 }) {}
+
+// Without a limit, a request that never settles stops the lists refetching and
+// leaves a save pending for good. Adding a feed waits for Tarang to discover it.
+const TIMEOUT = '30 seconds'
+const ADD_TIMEOUT = '2 minutes'
 
 const hasError = Schema.is(Schema.Struct({ error: Schema.String }))
 
@@ -98,7 +104,7 @@ export interface FollowDraft {
 
 /** Construct the client around an injectable HTTP boundary, not a global test stub. */
 export function makeTarang(request: typeof fetch) {
-  const send = Effect.fn(function* (path: string, init: RequestInit, mode: 'json' | 'empty') {
+  const send = Effect.fn(function* (path: string, init: RequestInit, mode: 'json' | 'empty', timeout: Duration.Input = TIMEOUT) {
     const operation = `${init.method ?? 'GET'} ${path}`
     // Keep the body read inside the same interruptible region as fetch: aborting
     // after the headers arrive must still cancel an in-progress download.
@@ -113,7 +119,10 @@ export function makeTarang(request: typeof fetch) {
       },
       catch: cause => new ApiError({ reason: 'Network', status: 0,
         message: cause instanceof Error ? cause.message : `${operation} failed` })
-    })
+    }).pipe(Effect.timeoutOrElse({
+      duration: timeout,
+      orElse: () => Effect.fail(new ApiError({ reason: 'Timeout', status: 0, message: 'Tarang did not answer in time.' }))
+    }))
     if (!ok) {
       const message = hasError(body) && body.error ? body.error : `${operation} failed with ${status}`
       return yield* Effect.fail(new ApiError({ reason: 'Http', status, message }))
@@ -121,9 +130,9 @@ export function makeTarang(request: typeof fetch) {
     return { status, body }
   })
 
-  function json<A>(schema: Schema.Decoder<A>, path: string, init: RequestInit = {}) {
+  function json<A>(schema: Schema.Decoder<A>, path: string, init: RequestInit = {}, timeout?: Duration.Input) {
     return Effect.gen(function* () {
-      const { body, status } = yield* send(path, init, 'json')
+      const { body, status } = yield* send(path, init, 'json', timeout)
       return yield* Schema.decodeUnknownEffect(schema)(body).pipe(
         Effect.mapError(() => new ApiError({ reason: 'InvalidResponse', status,
           message: `Invalid response to ${init.method ?? 'GET'} ${path}` }))
@@ -169,7 +178,8 @@ export function makeTarang(request: typeof fetch) {
         ))
       }
     }
-    yield* Effect.all(fallbacks, { concurrency: 6, discard: true })
+    // Labels are optional, so together they get no longer than one request.
+    yield* Effect.all(fallbacks, { concurrency: 6, discard: true }).pipe(Effect.timeoutOption(TIMEOUT))
     fallbackText = kept
     return follows
   })
@@ -216,7 +226,10 @@ export function makeTarang(request: typeof fetch) {
       discovery: true,
       refresh_interval: intervalForImportance(draft.importance ?? 0),
       category_id: categoryId
-    }))
+    }), ADD_TIMEOUT).pipe(Effect.mapError(error => error.reason !== 'Timeout' ? error : new ApiError({
+      reason: 'Timeout', status: 0,
+      message: 'Tarang did not answer in time. It may still have added the feed: check the list before saving again.'
+    })))
     return FeedId.make(String(created.id))
   })
 

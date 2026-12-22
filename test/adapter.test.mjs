@@ -6,7 +6,10 @@ import { test, before, after } from 'node:test'
 
 import { build } from 'vite'
 import * as Effect from 'effect/Effect'
+import * as Exit from 'effect/Exit'
+import * as Fiber from 'effect/Fiber'
 import * as Layer from 'effect/Layer'
+import * as TestClock from 'effect/testing/TestClock'
 
 let adapter
 let temporaryDirectory
@@ -423,3 +426,47 @@ for (const stage of ['headers', 'body']) {
     assert.equal(signal.aborted, true)
   })
 }
+
+/** Runs an operation against a Tarang that never answers some paths, for a stretch of test time. */
+async function waitOn(operation, duration, respond = () => undefined) {
+  const signals = []
+  const layer = Layer.succeed(adapter.Tarang, adapter.makeTarang((url, { signal }) => {
+    const response = respond(url)
+    if (response) return Promise.resolve(response)
+    signals.push(signal)
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+  }))
+  const exit = await Effect.runPromise(Effect.gen(function* () {
+    const fiber = yield* Effect.forkChild(adapter.Tarang.use(operation))
+    yield* TestClock.adjust(duration)
+    const settled = fiber.pollUnsafe()
+    yield* Fiber.interrupt(fiber)
+    return settled
+  }).pipe(Effect.provide(Layer.merge(layer, TestClock.layer()))))
+  return { exit, signals }
+}
+
+test('a request Tarang never answers times out and is aborted', async () => {
+  assert.equal((await waitOn(api => api.fetchStarred(), '29 seconds')).exit, undefined)
+  const { exit, signals } = await waitOn(api => api.fetchStarred(), '31 seconds')
+  assert.equal(Exit.isFailure(exit), true)
+  assert.equal(signals[0].aborted, true)
+  await assert.rejects(Effect.runPromise(exit), { _tag: 'ApiError', reason: 'Timeout', status: 0 })
+})
+
+test('adding a feed waits longer, then warns that it may have been added', async () => {
+  const category = url => url.includes('/category/') ? jsonResponse({ id: 3 }) : undefined
+  const add = api => api.addFollow({ url: 'https://example.test' })
+  assert.equal((await waitOn(add, '100 seconds', category)).exit, undefined)
+  const { exit } = await waitOn(add, '121 seconds', category)
+  await assert.rejects(Effect.runPromise(exit), { reason: 'Timeout', message: /may still have added the feed/ })
+})
+
+test('label text that never arrives does not hold back the feeds', async () => {
+  const articles = Array.from({ length: 10 }, (_, index) => ({ pk: index + 1, title: null, url: 'https://example.test',
+    summary: null, published_at: null, retrieved_at: 1 }))
+  const { exit } = await waitOn(api => api.fetchSummary(), '31 seconds', url => url.endsWith('/summary')
+    ? jsonResponse({ feeds: [{ pk: 42, name: 'Example', url: '/feed', category: null, refresh_interval: 300, articles }] })
+    : undefined)
+  assert.equal(Object.keys(await Effect.runPromise(exit)).length, 1)
+})

@@ -298,3 +298,20 @@ test('a failed star rolls back at once, without waiting for the list to be rerea
   await expect(page.getByRole('alert')).toContainText('Could not save this article’s star.')
   await expect(page.getByRole('button', { name: 'Star Article 1', exact: true })).toHaveAttribute('aria-pressed', 'false')
 })
+
+test('a list that never arrives reports a failure and the next refresh recovers', async ({ page }) => {
+  await page.clock.install()
+  await mockApi(page)
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Article 1', exact: true })).toBeVisible()
+  const hang = () => {}
+  const held = page.waitForRequest('**/tarang/v1/summary')
+  await page.route('**/tarang/v1/summary', hang)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await held
+  await page.clock.runFor(31_000)
+  await expect(page.getByRole('alert')).toContainText('could not be refreshed')
+  await page.unroute('**/tarang/v1/summary', hang)
+  await page.clock.runFor(61_000)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})

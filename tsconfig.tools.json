@@ -1,0 +1,10 @@
+{
+  // The server and build configuration, which run in Node.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "types": ["node"]
+  },
+  "include": ["*.mjs", "playwright.config.js"]
+}

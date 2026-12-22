@@ -29,7 +29,7 @@ async function setup(page) {
     }
     return route.fulfill({ status: 204 })
   })
-  await page.goto('/#!/tag/News')
+  await page.goto('/tag/News')
   await page.getByRole('button', { name: 'Manage feeds' }).click()
   return { calls, control }
 }
@@ -93,6 +93,7 @@ test('pending writes disable repeat submission and panel fits mobile dark mode',
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.getByLabel('Action', { exact: true }).selectOption('category')
   await page.getByRole('button', { name: 'Select all', exact: true }).click()
+  /** @type {(value?: unknown) => void} */
   let release
   control.delay = new Promise(resolve => { release = resolve })
   await page.getByRole('button', { name: 'Apply to selected feeds' }).click()
@@ -110,6 +111,7 @@ test('pending writes disable repeat submission and panel fits mobile dark mode',
 test('closing a pending panel prevents overlapping batches and preserves completed writes', async ({ page }) => {
   const { control, calls } = await setup(page)
   await page.getByRole('button', { name: 'Select all', exact: true }).click()
+  /** @type {(value?: unknown) => void} */
   let release
   control.delay = new Promise(resolve => { release = resolve })
   await page.getByRole('button', { name: 'Apply to selected feeds' }).click()
@@ -157,4 +159,63 @@ test('selection is inline, hidden when toggled off, and cleared on frequency nav
   await page.getByRole('button', { name: 'Manage feeds' }).click()
   await expect(page.locator('#bulk-panel')).toHaveCount(0)
   await expect(page.locator('.feed-selection')).toHaveCount(0)
+})
+
+test('navigation clears the panel but lets the whole submitted batch finish', async ({ page }) => {
+  const { control, calls } = await setup(page)
+  await page.getByRole('button', { name: 'Select all', exact: true }).click()
+  await page.getByLabel('Importance', { exact: true }).selectOption('7')
+  /** @type {(value?: unknown) => void} */
+  let release
+  control.delay = new Promise(resolve => { release = resolve })
+  await page.getByRole('button', { name: 'Apply to selected feeds' }).click()
+  await expect.poll(() => calls.length).toBe(1)
+  await page.getByTitle('Settings').click()
+  await expect(page.getByRole('heading', { name: 'tarangcat' })).toBeVisible()
+  release()
+  await expect.poll(() => calls.map(call => call.id)).toEqual([1, 2])
+  await page.goBack()
+  await expect(page.locator('#imps .active')).toContainText('Occasional')
+  await expect(page.locator('#bulk-panel')).toHaveCount(0)
+})
+
+test('retrying categories in bulk edit reloads every category, not only those in use', async ({ page }) => {
+  await setup(page)
+  let fail = true
+  const requests = []
+  await page.route('**/tarang/v1/category', route => {
+    requests.push(route.request().url().split('/tarang/v1/')[1])
+    return route.fulfill(fail ? { status: 503 } : { json: [{ pk: 9, name: 'Unused' }] })
+  })
+  // A failed reread keeps categories already loaded, so start without any.
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Manage feeds' })).toBeEnabled()
+  // The panel setup opened may have read categories through this route.
+  requests.length = 0
+  page.on('request', req => { if (req.url().endsWith('/tarang/v1/summary')) requests.push('summary') })
+  await page.getByRole('button', { name: 'Manage feeds' }).click()
+  await page.getByLabel('Action', { exact: true }).selectOption('category')
+  await expect(page.getByRole('status').filter({ hasText: 'Categories could not be loaded' })).toBeVisible()
+  fail = false
+  await page.getByRole('button', { name: 'Retry categories' }).click()
+  await expect(page.locator('#bulk-categories option')).toHaveCount(1)
+  await expect(page.locator('#bulk-categories option')).toHaveAttribute('value', 'Unused')
+  expect(requests).toEqual(['category', 'category'])
+})
+
+test('a failed category reread keeps offering the categories already loaded', async ({ page }) => {
+  await setup(page)
+  await page.getByLabel('Action', { exact: true }).selectOption('category')
+  await expect(page.locator('#bulk-categories option')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Manage feeds' }).click()
+  let rereads = 0
+  await page.route('**/tarang/v1/category', route => {
+    rereads++
+    return route.fulfill({ status: 503 })
+  })
+  await page.getByRole('button', { name: 'Manage feeds' }).click()
+  await page.getByLabel('Action', { exact: true }).selectOption('category')
+  await expect.poll(() => rereads).toBe(1)
+  await expect(page.locator('#bulk-categories option')).toHaveCount(3)
+  await expect(page.getByText('Categories could not be loaded')).toHaveCount(0)
 })

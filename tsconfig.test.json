@@ -1,0 +1,10 @@
+{
+  // Checks the tests' use of APIs. Strict checks would mostly ask for annotations on mocks.
+  "extends": "./tsconfig.tools.json",
+  "compilerOptions": {
+    "strict": false,
+    "exactOptionalPropertyTypes": false,
+    "noUncheckedIndexedAccess": false
+  },
+  "include": ["test/**/*"]
+}

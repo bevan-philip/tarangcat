@@ -286,3 +286,15 @@ test('an open article is read once and not reread when the tab shows again', asy
   expect(reads).toHaveLength(1)
   expect(api.writes).toHaveLength(1)
 })
+
+test('a failed star rolls back at once, without waiting for the list to be reread', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Star Article 1' })).toBeVisible()
+  api.failWrite = true
+  // Tarang never answers another summary.
+  await page.route('**/tarang/v1/summary', () => {})
+  await page.getByRole('button', { name: 'Star Article 1' }).click()
+  await expect(page.getByRole('alert')).toContainText('Could not save this article’s star.')
+  await expect(page.getByRole('button', { name: 'Star Article 1', exact: true })).toHaveAttribute('aria-pressed', 'false')
+})

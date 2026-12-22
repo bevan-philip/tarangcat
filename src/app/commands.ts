@@ -2,8 +2,8 @@ import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as S from 'effect/Schema'
 import * as Command from 'effect/ui/Command'
-import { Tarang } from '../data/tarang'
-import { ArticleId, FeedId } from '../data/types'
+import { ApiError, Tarang } from '../data/tarang'
+import { ArticleId, FeedId, WireArticleState } from '../data/types'
 import { ArticleWrite, BulkWrite, FeedWrite, Msg } from './model'
 import { Article, Categories, patchPosts, Starred, Summary } from './queries'
 import { feedRoute, Route } from './routes'
@@ -32,20 +32,17 @@ export class ReloadArticle extends Command.Service<ReloadArticle>()('ReloadArtic
 // so leaving the page that issued one does not interrupt it. Writes invalidate
 // the lists they change, which refetch once nothing is pending on them.
 
-// The lists show the change at once and drop it again if the write fails.
+// The lists show the change at once and drop it again if the write fails. Only a
+// typed failure drops it, so this one is mapped to a message where it is issued.
 export class WriteArticle extends Command.Service<WriteArticle>()('WriteArticle', {
-  args: { id: ArticleId, write: ArticleWrite }, mode: 'queue', group: ['id'], success: Msg,
+  args: { id: ArticleId, write: ArticleWrite }, mode: 'queue', group: ['id'], success: WireArticleState, error: ApiError,
   optimistic: ({ id, write }) => patchPosts(id, post =>
     write._tag === 'MarkRead' ? { ...post, isRead: true } : { ...post, isStarred: write.starred })
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
     return ({ id, write }) => api.updateArticleState(id,
-      write._tag === 'MarkRead' ? { is_read: true } : { is_starred: write.starred }
-    ).pipe(Effect.match({
-      onSuccess: result => Msg.ArticleSaved({ id, result }),
-      onFailure: () => Msg.ArticleFailed({ id, write })
-    }))
+      write._tag === 'MarkRead' ? { is_read: true } : { is_starred: write.starred })
   }))
 }
 

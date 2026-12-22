@@ -10,7 +10,7 @@ import { ApplyBulk, LoadEdit, ReloadArticle, ReloadCategories, ReloadLists, Save
 import { AppDef } from './definition'
 import {
   type ArticleWrite, type Bulk, type BulkWrite, type Editor, editorOf, type FeedWrite, type ListPage, type Model,
-  type Msg, type Page, type Reader
+  Msg, type Page, type Reader
 } from './model'
 import type { Feeds } from './queries'
 import { Route } from './routes'
@@ -88,7 +88,10 @@ export function loadPage(m: Model) {
 function writeArticle($: Step, id: ArticleId, write: ArticleWrite) {
   const errors = { ...$.model.articleErrors }
   delete errors[id]
-  return $.evolve({ articleErrors: errors }).run(WriteArticle.make({ id, write }))
+  return $.evolve({ articleErrors: errors }).run(WriteArticle.make({ id, write }).pipe(Command.match({
+    onSuccess: result => Msg.ArticleSaved({ id, result }),
+    onFailure: () => Msg.ArticleFailed({ id, write })
+  })))
 }
 
 function settleArticle(m: Model, msg: Extract<Msg, { _tag: 'ArticleSaved' | 'ArticleFailed' }>): Model {

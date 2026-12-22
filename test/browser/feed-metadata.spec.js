@@ -24,6 +24,7 @@ function detail(current) {
 
 test('discovery-based add uses Tarang metadata and automatic titles', async ({ page }) => {
   let created = false
+  /** @type {any} */
   let postBody
   let current = feed()
 

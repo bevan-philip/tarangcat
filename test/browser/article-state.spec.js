@@ -35,7 +35,7 @@ async function mockApi(page) {
 test('a fresh client renders backend read state in light and dark themes', async ({ page }) => {
   const api = await mockApi(page)
   api.posts[0].is_read = true
-  for (const colorScheme of ['light', 'dark']) {
+  for (const colorScheme of /** @type {const} */ (['light', 'dark'])) {
     await page.emulateMedia({ colorScheme })
     await page.goto('/')
     const link = page.getByRole('link', { name: 'Article 1', exact: true })
@@ -102,6 +102,7 @@ test('failed writes keep confirmed state and can be retried without blocking rea
 
 test('queues read after an in-flight star and prevents refresh from overwriting the result', async ({ page }) => {
   const api = await mockApi(page)
+  /** @type {(value?: unknown) => void} */
   let release
   api.holdWrite = new Promise(resolve => { release = resolve })
   await page.goto('/')
@@ -126,7 +127,7 @@ test('saved list retries failures and fits narrow screens in both themes', async
   await expect(page.getByRole('link', { name: 'Article 99', exact: true })).toBeVisible()
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 })
-    for (const colorScheme of ['light', 'dark']) {
+    for (const colorScheme of /** @type {const} */ (['light', 'dark'])) {
       await page.emulateMedia({ colorScheme })
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       await page.screenshot({ path: testInfo.outputPath(`starred-${width}-${colorScheme}.png`) })
@@ -136,7 +137,10 @@ test('saved list retries failures and fits narrow screens in both themes', async
 
 test('a delayed reader response preserves a star confirmed while it was loading', async ({ page }) => {
   const api = await mockApi(page)
-  let releaseWrite, releaseRead
+  /** @type {(value?: unknown) => void} */
+  let releaseWrite
+  /** @type {(value?: unknown) => void} */
+  let releaseRead
   api.holdWrite = new Promise(resolve => { releaseWrite = resolve })
   api.holdRead = new Promise(resolve => { releaseRead = resolve })
   await page.goto('/')
@@ -159,7 +163,7 @@ test('modifier and middle clicks mark articles read while keeping native externa
   api.posts[0].url = source.href
   await writeFile('dist/state-original.html', '<h1>Original</h1>')
   await page.goto('/')
-  for (const options of [{ modifiers: ['ControlOrMeta'] }, { button: 'middle' }]) {
+  for (const options of /** @type {any[]} */ ([{ modifiers: ['ControlOrMeta'] }, { button: 'middle' }])) {
     api.posts[0].is_read = false
     await page.reload()
     const popup = context.waitForEvent('page')
@@ -176,6 +180,7 @@ test('a pending write survives navigation without blocking a different article',
   const api = await mockApi(page)
   // Both posts are in the saved list, only article 1 is in the summary.
   api.posts[0].is_starred = true
+  /** @type {(value?: unknown) => void} */
   let release
   api.holdWrite = new Promise(resolve => { release = resolve })
   await page.goto('/starred')
@@ -197,6 +202,7 @@ test('a refresh retry stays visible until it settles', async ({ page }) => {
   api.failStarred = true
   await page.goto('/starred')
   await expect(page.getByRole('alert')).toContainText('Articles could not be refreshed.')
+  /** @type {(value?: unknown) => void} */
   let release
   api.holdStarred = new Promise(resolve => { release = resolve })
   api.failStarred = false
@@ -255,6 +261,7 @@ test('the list rereads every minute while shown and when the tab shows again', a
 
 test('a star shows at once and holds off rereading the list until Tarang confirms it', async ({ page }) => {
   const api = await mockApi(page)
+  /** @type {(value?: unknown) => void} */
   let release
   api.holdWrite = new Promise(resolve => { release = resolve })
   const count = countSummaries(page)

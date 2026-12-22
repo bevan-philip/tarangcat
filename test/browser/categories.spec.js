@@ -42,6 +42,7 @@ for (const mode of ['add', 'edit/42']) {
     await expect(choices.getByRole('button', { name: '🏠' })).toHaveAttribute('aria-pressed', 'true')
     await emoji.click()
     const endpoint = mode === 'add' ? '**/tarang/v1/feed' : '**/tarang/v1/feed/42'
+    /** @type {any} */
     let saved
     if (mode === 'add') {
       await page.route('**/tarang/v1/feed/42', route => route.fulfill({ json: {

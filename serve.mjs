@@ -14,6 +14,7 @@ import zlib from 'node:zlib'
 const port = Number(process.argv[2] ?? 8080)
 const root = join(import.meta.dirname, 'dist')
 
+/** @type {Record<string, string>} */
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -46,7 +47,10 @@ const ENCODERS = [
   }
 ].filter(Boolean)
 
-// Pick the first encoder the client accepts, honouring q=0 and `*`.
+/**
+ * Pick the first encoder the client accepts, honouring q=0 and `*`.
+ * @param {string | undefined} header
+ */
 function negotiate(header) {
   const accepted = new Map()
   for (const part of (header ?? '').split(',')) {
@@ -58,8 +62,15 @@ function negotiate(header) {
   return ENCODERS.find(({ name }) => (accepted.get(name) ?? accepted.get('*') ?? 0) > 0)
 }
 
-// Compress each file once per encoding and revision; dist/ is small and mostly immutable.
+/** @type {Map<string, { revision: string, body: Promise<Buffer> }>} */
 const compressed = new Map()
+/**
+ * Compress each file once per encoding and revision; dist/ is small and mostly immutable.
+ * @param {string} filePath
+ * @param {import('node:fs').Stats} info
+ * @param {Buffer} contents
+ * @param {typeof ENCODERS[number]} encoder
+ */
 function compressFile(filePath, info, contents, encoder) {
   const key = `${encoder.name}:${filePath}`
   const revision = `${info.mtimeMs}:${info.size}`
@@ -104,20 +115,23 @@ createServer(async (req, res) => {
     const info = await stat(filePath)
     if (!info.isFile()) throw new Error('not a file')
     const extension = extname(filePath)
+    const etag = `W/"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}"`
+    /** @type {import('node:http').OutgoingHttpHeaders} */
     const headers = {
       'Content-Type': MIME[extension] ?? 'application/octet-stream',
       // Build output under /assets/ is content-hashed. Everything else keeps
       // its name across builds, so revalidate it.
       'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
       // Weak: the bytes differ between encodings of the same revision.
-      'ETag': `W/"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}"`
+      'ETag': etag
     }
     if (COMPRESSIBLE.has(extension)) headers['Vary'] = 'Accept-Encoding'
     const validators = (req.headers['if-none-match'] ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, ''))
-    if (validators.includes('*') || validators.includes(headers['ETag'].slice(2))) {
+    if (validators.includes('*') || validators.includes(etag.slice(2))) {
       res.writeHead(304, headers).end()
       return
     }
+    /** @type {Buffer} */
     let body = await readFile(filePath)
     if (COMPRESSIBLE.has(extension)) {
       const encoder = negotiate(req.headers['accept-encoding'])

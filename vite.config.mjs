@@ -26,8 +26,11 @@ async function sourceVersion() {
   return digest.digest('hex').slice(0, 8)
 }
 
-// The reader fonts are bundled from the stylesheet; their licences are served at
-// /fonts/reader/ (vendor/reader-fonts/README.md).
+/**
+ * The reader fonts are bundled from the stylesheet; their licences are served at
+ * /fonts/reader/ (vendor/reader-fonts/README.md).
+ * @returns {import('vite').Plugin}
+ */
 function readerFontLicences() {
   const source = join(here, 'vendor', 'reader-fonts')
   return {
@@ -42,7 +45,7 @@ function readerFontLicences() {
   }
 }
 
-export default defineConfig(async () => ({
+export default defineConfig(/** @returns {Promise<import('vite').UserConfig>} */ async () => ({
   envPrefix: ['VITE_', 'TARANG_'],
   define: {
     __TARANGCAT_BUILD__: JSON.stringify(await sourceVersion())

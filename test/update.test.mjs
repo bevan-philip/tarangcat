@@ -20,6 +20,7 @@ before(async () => {
 
 after(() => remove?.())
 
+/** @returns {any} Its steps are typed by the component, which is compiled at run time. */
 const start = (route, settings = {}) => Story.start(App, { route, settings })
 const names = story => story.pending.map(({ command }) => command.name)
 const unavailable = () => new ApiError({ reason: 'Http', status: 503, message: 'Unavailable' })

@@ -20,6 +20,7 @@ test('a reload shows the saved list at once and replaces it when Tarang answers'
   await expect(page.locator('a.url')).toHaveText('Saved feed')
   await waitForSavedSummary(page)
 
+  /** @type {(value?: unknown) => void} */
   let answer
   const answered = new Promise(resolve => { answer = resolve })
   await page.unroute('**/tarang/v1/summary')

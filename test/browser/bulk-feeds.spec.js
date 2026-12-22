@@ -93,6 +93,7 @@ test('pending writes disable repeat submission and panel fits mobile dark mode',
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.getByLabel('Action', { exact: true }).selectOption('category')
   await page.getByRole('button', { name: 'Select all', exact: true }).click()
+  /** @type {(value?: unknown) => void} */
   let release
   control.delay = new Promise(resolve => { release = resolve })
   await page.getByRole('button', { name: 'Apply to selected feeds' }).click()
@@ -110,6 +111,7 @@ test('pending writes disable repeat submission and panel fits mobile dark mode',
 test('closing a pending panel prevents overlapping batches and preserves completed writes', async ({ page }) => {
   const { control, calls } = await setup(page)
   await page.getByRole('button', { name: 'Select all', exact: true }).click()
+  /** @type {(value?: unknown) => void} */
   let release
   control.delay = new Promise(resolve => { release = resolve })
   await page.getByRole('button', { name: 'Apply to selected feeds' }).click()
@@ -163,6 +165,7 @@ test('navigation clears the panel but lets the whole submitted batch finish', as
   const { control, calls } = await setup(page)
   await page.getByRole('button', { name: 'Select all', exact: true }).click()
   await page.getByLabel('Importance', { exact: true }).selectOption('7')
+  /** @type {(value?: unknown) => void} */
   let release
   control.delay = new Promise(resolve => { release = resolve })
   await page.getByRole('button', { name: 'Apply to selected feeds' }).click()

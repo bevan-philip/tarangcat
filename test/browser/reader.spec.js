@@ -81,7 +81,7 @@ test('titleless feed entries use safe, bounded summary or content excerpts', asy
   await expect(link(4)).toHaveText('(untitled)')
   await expect(link(5)).toHaveText('Article 5')
   await expect(links.locator('strong, script, p')).toHaveCount(0)
-  expect(await page.evaluate(() => window.injected)).toBeUndefined()
+  expect(await page.evaluate(() => window['injected'])).toBeUndefined()
   expect(details.sort()).toEqual(['2', '4'])
   await link(2).click()
   await expect(page).toHaveURL('/view/2')
@@ -123,6 +123,7 @@ for (const direct of [false, true]) {
       await page.evaluate(() => history.pushState(null, '', '/view/2'))
       await page.evaluate(() => history.pushState(null, '', '/view/2'))
     }
+    /** @type {(value?: unknown) => void} */
     let release
     const held = new Promise(resolve => { release = resolve })
     await page.route('**/tarang/v1/article/2', async route => {
@@ -149,7 +150,7 @@ test('middle-click and modifier-click open the original while Enter opens the re
   await page.goto('/tag/Outdoors?importance=1')
   const link = page.getByRole('link', { name: 'Article 1', exact: true })
   await expect(link).toHaveAttribute('href', originalUrl)
-  for (const options of [{ button: 'middle' }, { modifiers: ['ControlOrMeta'] }]) {
+  for (const options of /** @type {any[]} */ ([{ button: 'middle' }, { modifiers: ['ControlOrMeta'] }])) {
     const opened = context.waitForEvent('page')
     await link.click(options)
     const original = await opened
@@ -208,7 +209,7 @@ test('handles summary-only, empty, unsafe, and unknown articles', async ({ page 
   await expect(page.getByText('Cached summary text.')).toBeVisible()
   await page.goto('/view/2')
   await expect(page.getByText('No cached content is available', { exact: false })).toBeVisible()
-  expect(await page.evaluate(() => window.injected)).toBeUndefined()
+  expect(await page.evaluate(() => window['injected'])).toBeUndefined()
   await page.goto('/view/3')
   await expect(page.getByRole('link', { name: 'Open original' })).toHaveCount(0)
   await page.goto('/view/999')
@@ -235,7 +236,7 @@ test('removes scripts, event handlers, unsafe URLs, embeds, publisher styles, an
   expect(await page.locator('.reader-content [id]').evaluateAll(elements => new Set(elements.map(el => el.id)).size === elements.length)).toBe(true)
   await page.getByRole('link', { name: 'Footnote' }).click()
   await expect(page.getByText('Safe paragraph', { exact: true })).toBeFocused()
-  expect(await page.evaluate(() => window.injected)).toBeUndefined()
+  expect(await page.evaluate(() => window['injected'])).toBeUndefined()
 })
 
 test('keeps the open article stable across refresh and recovers from initial API failure', async ({ page }) => {
@@ -288,6 +289,7 @@ test('edit bookmark loads visible categories once and refreshes the summary afte
   page.on('request', req => { if (req.url().includes('/tarang/v1/')) requests.push(req.url().split('/tarang/v1/')[1]) })
   await mockApi(page)
   await page.route('**/tarang/v1/category/*', route => route.fulfill({ json: { id: 17 } }))
+  /** @type {any} */
   let saved
   await page.route('**/tarang/v1/feed/42', async route => {
     if (route.request().method() === 'PATCH') {
@@ -348,6 +350,7 @@ async function followRoute(page, path) {
 
 test('late article responses cannot replace the current reader', async ({ page }) => {
   await mockApi(page)
+  /** @type {(value?: unknown) => void} */
   let release
   const held = new Promise(resolve => { release = resolve })
   let requested
@@ -371,6 +374,7 @@ test('late article responses cannot replace the current reader', async ({ page }
 
 test('late feed responses cannot replace a newly opened edit form', async ({ page }) => {
   await mockApi(page)
+  /** @type {(value?: unknown) => void} */
   let release
   const held = new Promise(resolve => { release = resolve })
   let requested
@@ -395,6 +399,7 @@ test('late feed responses cannot replace a newly opened edit form', async ({ pag
 
 test('a save left behind on another form neither covers the new form nor navigates away from it', async ({ page }) => {
   await mockApi(page)
+  /** @type {(value?: unknown) => void} */
   let release
   const held = new Promise(resolve => { release = resolve })
   let requested

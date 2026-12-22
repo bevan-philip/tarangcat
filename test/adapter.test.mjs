@@ -420,7 +420,10 @@ for (const stage of ['headers', 'body']) {
   })
 }
 
-/** Runs an operation against a Tarang that never answers some paths, for a stretch of test time. */
+/**
+ * Runs an operation against a Tarang that never answers some paths, for a stretch of test time.
+ * @param {(url: string) => Response | undefined} respond
+ */
 async function waitOn(operation, duration, respond = () => undefined) {
   const signals = []
   const layer = Layer.succeed(adapter.Tarang, adapter.makeTarang((url, { signal }) => {

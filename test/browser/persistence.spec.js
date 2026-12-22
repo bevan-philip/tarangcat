@@ -75,3 +75,19 @@ test('the app loads when the browser refuses storage', async ({ page }) => {
   await page.goto('/tag/News')
   await expect(page.locator('a.url')).toHaveText('Unsaved feed')
 })
+
+test('the saved list holds an untitled post\'s label, not its article', async ({ page }) => {
+  const post = { pk: 9, title: null, url: 'https://example.test/9', summary: null, published_at: 1, retrieved_at: 1 }
+  const list = summary('Notes')
+  list.feeds[0].articles = [post]
+  await page.route('https://example.test/**', route => route.abort())
+  await page.route('**/tarang/v1/summary', route => route.fulfill({ json: list }))
+  await page.route('**/tarang/v1/article/9', route => route.fulfill({
+    json: { ...post, feed: 1, content: `<p>Label &lt;b&gt; text.</p><p>${'long body '.repeat(5000)}</p>` }
+  }))
+  await page.goto('/tag/News')
+  await expect(page.locator('.article-link')).toContainText('Label <b> text.')
+  await waitForSavedSummary(page)
+  const size = await page.evaluate(() => Object.values(localStorage).join('').length)
+  expect(size).toBeLessThan(2000)
+})

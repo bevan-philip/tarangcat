@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify'
-import type { Post } from '../data/types'
+import type { FullPost, Post } from '../data/types'
 
 export function safeUrl(value: string, base?: string, allowMail = false) {
   try {
@@ -75,18 +75,13 @@ export function articleFragment(html: string, base: string) {
   return fragment
 }
 
-// Posts are immutable and the view labels each one twice per render, so the
-// sanitized excerpt is worked out once per post object.
-const labels = new WeakMap<Post, string>()
 export function articleLabel(post: Post) {
-  if (post.title) return post.title
-  let label = labels.get(post)
-  if (label === undefined) labels.set(post, label = articleExcerpt(post) || '(untitled)')
-  return label
+  return post.title || post.excerpt || '(untitled)'
 }
 
-export function articleExcerpt(post: Post) {
-  for (const html of [post.summary, post.content]) {
+/** Bounded plain text from the first of these HTML fragments that has any. */
+export function articleExcerpt(...sources: readonly (string | null)[]) {
+  for (const html of sources) {
     const fragment = DOMPurify.sanitize(html || '', { RETURN_DOM_FRAGMENT: true, FORBID_TAGS: ['style'] })
     for (const element of fragment.querySelectorAll('p, div, br, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th')) {
       element.append(document.createTextNode(' '))
@@ -98,7 +93,7 @@ export function articleExcerpt(post: Post) {
 }
 
 const rendered = new WeakMap<HTMLElement, string>()
-export function renderArticle(element: HTMLElement, post: Pick<Post, 'content' | 'summary' | 'url'>) {
+export function renderArticle(element: HTMLElement, post: Pick<FullPost, 'content' | 'summary' | 'url'>) {
   const signature = JSON.stringify([post.content, post.summary, post.url])
   if (rendered.get(element) === signature) return
   let fragment = articleFragment(post.content || '', post.url)

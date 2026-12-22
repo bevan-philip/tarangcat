@@ -8,7 +8,7 @@ import * as S from 'effect/Schema'
 import * as Query from 'effect/ui/Query'
 import * as QueryPersistence from 'effect/ui/QueryPersistence'
 import { ApiError, Tarang } from '../data/tarang'
-import { ArticleId, FeedId, Follow, Importance, Post, StarredPost } from '../data/types'
+import { ArticleId, FeedId, Follow, FullPost, Importance, type Post, StarredPost } from '../data/types'
 
 export const Feeds = S.Record(FeedId, Follow)
 export type Feeds = typeof Feeds.Type
@@ -64,7 +64,7 @@ export class Summary extends Query.Service<Summary>()('tarangcat/Summary', {
 export class Article extends Query.Service<Article>()('tarangcat/Article', {
   args: { id: ArticleId },
   success: S.Struct({
-    post: Post,
+    post: FullPost,
     feed: S.NullOr(S.Struct({ title: S.String, category: S.optionalKey(S.String), importance: Importance }))
   }),
   error: ApiError, staleTime: 'Infinity', idleTimeToLive: 0

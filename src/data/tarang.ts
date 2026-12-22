@@ -6,8 +6,9 @@ import type * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Schema from 'effect/Schema'
+import { articleExcerpt } from '../reader/sanitization'
 import {
-  ArticleId, FeedId, type Follow, Importance, type Post, type StarredPost, type WireArticlePreview, type WireFeed,
+  ArticleId, FeedId, type Follow, type FullPost, Importance, type Post, type StarredPost, type WireArticlePreview, type WireFeed,
   WireArticle, WireArticleState, WireCategories, WireCreated, WireFeedDetail, WireStarred, WireSummary
 } from './types'
 
@@ -71,22 +72,20 @@ function intervalForImportance(importance: Importance): number {
   return INTERVALS[importance]
 }
 
-function toPost(article: typeof WireArticlePreview.Type): Post {
+function toPost(article: typeof WireArticlePreview.Type, excerpt: string): Post {
   const publishedAtSeconds = article.published_at ?? article.retrieved_at
-  const publishedAt = new Date(publishedAtSeconds * 1000)
   return {
     id: ArticleId.make(String(article.pk)),
     isRead: article.is_read === true,
     isStarred: article.is_starred === true,
     title: article.title?.trim() || '',
+    excerpt,
     url: article.url,
-    content: '',
-    summary: article.summary ?? null,
-    publishedAt
+    publishedAt: new Date(publishedAtSeconds * 1000)
   }
 }
 
-function toFollow(feed: typeof WireFeed.Type) {
+function toFollow(feed: Omit<typeof WireFeed.Type, 'articles'>, posts: readonly Post[]): Follow {
   return {
     id: FeedId.make(String(feed.pk)),
     url: feed.display_url || feed.url,
@@ -94,8 +93,8 @@ function toFollow(feed: typeof WireFeed.Type) {
     title: feed.name,
     ...(feed.category ? { category: feed.category.name } : {}),
     importance: importanceForInterval(feed.refresh_interval),
-    posts: feed.articles.map(toPost)
-  } satisfies Follow
+    posts
+  }
 }
 
 /** A bulk change sets one field: the category, or the importance. */
@@ -109,8 +108,8 @@ export interface FollowDraft {
   importance?: Importance
 }
 
-/** Construct the client around an injectable HTTP boundary, not a global test stub. */
-export function makeTarang(request: typeof fetch) {
+/** Construct the client around injectable HTTP and DOM boundaries, not global test stubs. */
+export function makeTarang(request: typeof fetch, excerptOf: typeof articleExcerpt) {
   const send = Effect.fn(function* (path: string, init: RequestInit, mode: 'json' | 'empty', timeout: Duration.Input = TIMEOUT) {
     const operation = `${init.method ?? 'GET'} ${path}`
     // Keep the body read inside the same interruptible region as fetch: aborting
@@ -153,43 +152,46 @@ export function makeTarang(request: typeof fetch) {
 
   const fetchArticle = Effect.fn(function* (id: ArticleId) {
     const article = yield* json(WireArticle, `/tarang/v1/article/${encodeURIComponent(id)}`)
-    return { post: { ...toPost(article), content: article.content ?? '' }, feedId: FeedId.make(String(article.feed)) }
+    const { summary } = article
+    const content = article.content ?? ''
+    const excerpt = article.title?.trim() ? '' : excerptOf(summary, content)
+    const post: FullPost = { ...toPost(article, excerpt), content, summary }
+    return { post, feedId: FeedId.make(String(article.feed)) }
   })
 
-  // Text for untitled previews to be labelled from, by article. A summary
-  // fetches it once while the article stays in a preview, not on every refresh.
-  let fallbackText = new Map<ArticleId, Pick<Post, 'summary' | 'content'>>()
+  // Excerpts of the untitled posts in the last summary, with the text each came
+  // from. One is worked out, or its article fetched, once while its post stays
+  // in the summary, not on every refresh.
+  let excerpts = new Map<number, { readonly summary: string | null, readonly excerpt: string }>()
 
   const fetchSummary = Effect.fn(function* () {
     const wire = yield* json(WireSummary, '/tarang/v1/summary')
-    const follows: Record<FeedId, Follow> = {}
-    const kept = new Map<ArticleId, Pick<Post, 'summary' | 'content'>>()
-    const fallbacks: Effect.Effect<void>[] = []
-    for (const feed of wire.feeds) {
-      const follow = toFollow(feed)
-      follows[follow.id] = follow
-      // Only enrich visible previews. Unavailable articles must not hide the feed.
-      for (const [index, post] of follow.posts.slice(0, 10).entries()) {
-        if (post.title || post.summary?.trim()) continue
-        const known = fallbackText.get(post.id)
-        if (known) {
-          kept.set(post.id, known)
-          follow.posts[index] = { ...post, ...known }
-          continue
+    const kept: typeof excerpts = new Map()
+    const missing: Effect.Effect<void>[] = []
+    for (const { articles } of wire.feeds) {
+      for (const [index, { pk, title, summary }] of articles.entries()) {
+        if (title?.trim()) continue
+        const known = excerpts.get(pk)
+        if (summary?.trim()) {
+          kept.set(pk, known?.summary === summary ? known : { summary, excerpt: excerptOf(summary) })
+        } else if (index < 10) {
+          // Only visible previews are worth a request. Unavailable articles must not hide the feed.
+          if (known?.summary === summary) kept.set(pk, known)
+          else missing.push(fetchArticle(ArticleId.make(String(pk))).pipe(
+            Effect.map(({ post }) => { kept.set(pk, { summary, excerpt: post.excerpt }) }),
+            Effect.ignore
+          ))
         }
-        fallbacks.push(fetchArticle(post.id).pipe(
-          Effect.map(({ post: full }) => {
-            const text = { summary: full.summary, content: full.content }
-            kept.set(post.id, text)
-            follow.posts[index] = { ...post, ...text }
-          }),
-          Effect.ignore
-        ))
       }
     }
     // Labels are optional, so together they get no longer than one request.
-    yield* Effect.all(fallbacks, { concurrency: 6, discard: true }).pipe(Effect.timeoutOption(TIMEOUT))
-    fallbackText = kept
+    yield* Effect.all(missing, { concurrency: 6, discard: true }).pipe(Effect.timeoutOption(TIMEOUT))
+    excerpts = kept
+    const follows: Record<FeedId, Follow> = {}
+    for (const feed of wire.feeds) {
+      const follow = toFollow(feed, feed.articles.map(article => toPost(article, kept.get(article.pk)?.excerpt ?? '')))
+      follows[follow.id] = follow
+    }
     return follows
   })
 
@@ -199,7 +201,8 @@ export function makeTarang(request: typeof fetch) {
   const fetchStarred = Effect.fn(function* () {
     const articles = yield* json(WireStarred, '/tarang/v1/starred')
     return articles.map((article): StarredPost => ({
-      ...toPost({ ...article, pk: article.article_id }), feedTitle: article.feed_name
+      ...toPost({ ...article, pk: article.article_id }, article.title?.trim() ? '' : excerptOf(article.summary)),
+      feedTitle: article.feed_name
     }))
   })
 
@@ -209,7 +212,7 @@ export function makeTarang(request: typeof fetch) {
     const { feed } = yield* json(WireFeedDetail, `/tarang/v1/feed/${encodeURIComponent(id)}`)
     const category = feed.category_id == null ? null
       : (yield* listCategories()).find(category => category.pk === feed.category_id) ?? null
-    return toFollow({ ...feed, category, articles: [] })
+    return toFollow({ ...feed, category }, [])
   })
 
   // A blank category means Home. POST is not idempotent, so on a name conflict
@@ -271,4 +274,4 @@ export function makeTarang(request: typeof fetch) {
 }
 
 export class Tarang extends Context.Service<Tarang, ReturnType<typeof makeTarang>>()('tarangcat/Tarang') {}
-export const TarangLive = Layer.succeed(Tarang, makeTarang(fetch))
+export const TarangLive = Layer.succeed(Tarang, makeTarang(fetch, articleExcerpt))

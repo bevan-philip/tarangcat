@@ -34,8 +34,13 @@ after(async () => {
   await rm(temporaryDirectory, { recursive: true, force: true })
 })
 
+// The real one needs a DOM; the browser tests cover it.
+function plainText(...sources) {
+  return sources.map(html => (html ?? '').replace(/<[^>]*>/g, '').trim()).find(Boolean) ?? ''
+}
+
 function withRequest(request) {
-  const layer = Layer.succeed(adapter.Tarang, adapter.makeTarang(request))
+  const layer = Layer.succeed(adapter.Tarang, adapter.makeTarang(request, plainText))
   return (operation, options) => Effect.runPromise(
     Effect.provide(adapter.Tarang.use(operation), layer), options
   )
@@ -81,7 +86,8 @@ test('starred previews use article_id rather than feed_id and preserve server st
   assert.equal(post.publishedAt.getTime(), 123000)
   assert.equal(post.isRead, true)
   assert.equal(post.isStarred, true)
-  assert.equal(post.content, '')
+  assert.equal(post.excerpt, 'Summary')
+  assert.equal('summary' in post, false)
 })
 
 test('article PATCH sends only supplied flags, including false, and propagates errors', async () => {
@@ -191,12 +197,11 @@ test('fetchSummary converts previews without full content or GUIDs', async () =>
   }] }))
   const follows = await run(api => api.fetchSummary())
   const [full, empty] = follows['42'].posts
-  assert.equal(full.content, '')
-  assert.equal(full.summary, '<p>Summary</p>')
+  assert.equal(full.excerpt, 'Summary')
+  assert.equal('summary' in full, false)
   assert.equal(full.title, '')
   assert.equal(full.publishedAt.getTime(), 1700000000000)
-  assert.equal(empty.content, '')
-  assert.equal(empty.summary, null)
+  assert.equal(empty.excerpt, '')
   assert.equal(empty.publishedAt.getTime(), 1700000001000)
 })
 
@@ -317,17 +322,20 @@ test('titleless content fallback fetches only displayed previews that lack a sum
   const posts = (await run(api => api.fetchSummary()))['42'].posts
   assert.deepEqual(details.sort((a, b) => a - b), [3, 4, 5, 6, 7, 8, 9, 10])
   assert.equal(posts[0].title, 'Source title')
+  assert.equal(posts[0].excerpt, '')
+  assert.equal(posts[1].excerpt, 'Existing summary')
   assert.equal(posts[2].title, '')
-  assert.equal(posts[2].content, '<p>Cached content</p>')
-  assert.equal(posts[3].content, '')
-  assert.equal(posts[10].content, '')
+  assert.equal(posts.some(post => 'content' in post), false)
+  assert.equal(posts[2].excerpt, 'Cached content')
+  assert.equal(posts[3].excerpt, '')
+  assert.equal(posts[10].excerpt, '')
 
   // A refresh reuses fetched text and retries only the failure.
   details.length = 0
   const again = (await run(api => api.fetchSummary()))['42'].posts
   assert.deepEqual(details, [4])
-  assert.equal(again[2].content, '<p>Cached content</p>')
-  assert.equal(again[3].content, '<p>Cached content</p>')
+  assert.equal(again[2].excerpt, 'Cached content')
+  assert.equal(again[3].excerpt, 'Cached content')
 
   // Text is kept only for previews the latest summary still shows: article 3
   // leaves the previews, then comes back and is fetched again.
@@ -435,7 +443,7 @@ async function waitOn(operation, duration, respond = () => undefined) {
     if (response) return Promise.resolve(response)
     signals.push(signal)
     return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
-  }))
+  }, plainText))
   const exit = await Effect.runPromise(Effect.gen(function* () {
     const fiber = yield* Effect.forkChild(adapter.Tarang.use(operation))
     yield* TestClock.adjust(duration)

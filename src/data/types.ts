@@ -69,12 +69,20 @@ export const Post = Schema.Struct({
   isRead: Schema.Boolean,
   isStarred: Schema.Boolean,
   title: Schema.String,
+  /** Plain text to label an untitled post from; '' when it has a title or no text. */
+  excerpt: Schema.String,
   url: Schema.String,
-  publishedAt: Schema.Date,
+  publishedAt: Schema.Date
+})
+export type Post = typeof Post.Type
+
+/** A post with the untrusted HTML the reader shows. Lists never hold this. */
+export const FullPost = Schema.Struct({
+  ...Post.fields,
   content: Schema.String,
   summary: Schema.NullOr(Schema.String)
 })
-export type Post = typeof Post.Type
+export type FullPost = typeof FullPost.Type
 
 export const StarredPost = Schema.Struct({ ...Post.fields, feedTitle: Schema.String })
 export type StarredPost = typeof StarredPost.Type

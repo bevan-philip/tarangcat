@@ -10,7 +10,7 @@ import type { ArticleResult } from '../app/queries'
 import { feedRoute, Route } from '../app/routes'
 import type { SettingsChange } from '../app/settings'
 import { readFailure } from '../data/tarang'
-import { Post } from '../data/types'
+import { FullPost } from '../data/types'
 import { articleError, articleEvents, openOriginal, starButton } from './Controls'
 import { renderArticle } from './sanitization'
 
@@ -40,14 +40,14 @@ const focusTitle = Mount.make('FocusReaderTitle', {}, (node: HTMLHeadingElement)
   return Component.noop
 }))
 
-const { content, summary, url } = Post.fields
+const { content, summary, url } = FullPost.fields
 const articleBody = Mount.make('ArticleBody', { args: { content, summary, url } },
   (node: HTMLDivElement, _initial, changes) => Stream.runForEach(changes, body =>
     Effect.sync(() => renderArticle(node, body))
   ).pipe(Effect.as(Component.noop))
 )
 
-function loadedArticle(h: Html.H<Msg>, m: Model, title: string, post: Post) {
+function loadedArticle(h: Html.H<Msg>, m: Model, title: string, post: FullPost) {
   const published = post.publishedAt
   return h.div.class('reader-page').children(
     h.header.class('reader-heading').children(

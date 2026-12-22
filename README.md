@@ -2,7 +2,7 @@
 
 tarangcat is a [vibe-coded](https://simonwillison.net/2025/Mar/19/vibe-coding/) modification of [Fraidycat v1.1](https://github.com/kickscondor/fraidycat) to use [Tarang](https://github.com/bevan-philip/tarang) as the backend, with some additional features thrown on top to make it more convenient for me to use.
 
-We've also migrated it to [Effect](https://effect.website/) and [Effect UI](9https://ui.effect.website/).
+We've also migrated it to [Effect](https://effect.website/) and [Effect UI](https://ui.effect.website/).
 
 Everything here downwards is all LLM-speak. You've been warned.
 

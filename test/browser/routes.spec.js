@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { compile } from '../compile.mjs'
 
 test('the server serves only app routes and real files, not missing assets or API calls', async ({ request }) => {
   for (const path of ['/', '/settings', '/starred', '/add?url=https%3A%2F%2Fexample.org', '/edit/42', '/view/42', '/tag/A%2FB']) {
@@ -107,5 +108,19 @@ test('the list uses the fonts the shell preloads, fetching each once, and every 
     const response = await request.get(font)
     expect(response.status(), font).toBe(200)
     expect(response.headers()['cache-control'], font).toBe('public, max-age=31536000, immutable')
+  }
+})
+
+test('the server answers every route the app defines', async ({ request }) => {
+  const { modules: { routes: { Route } }, remove } = await compile('app/routes.ts')
+  try {
+    const params = { Tag: { tag: 'A/B & c' }, View: { id: '42' }, Edit: { id: '42' } }
+    for (const tag of Object.keys(Route.routes)) {
+      // A new route with parameters needs an example above, and its path in serve.mjs.
+      const path = Route[tag].href(params[tag] && { params: params[tag] })
+      expect((await request.get(path)).status(), path).toBe(200)
+    }
+  } finally {
+    await remove()
   }
 })

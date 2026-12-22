@@ -100,6 +100,16 @@ async function buildStyles(fonts) {
   return emit('app.css', css)
 }
 
+// Saved query results are dropped when this changes, so a deploy never decodes
+// a list with a schema it no longer has.
+async function sourceVersion() {
+  const digest = createHash('sha256').update(await readFile(join(here, 'pnpm-lock.yaml')))
+  const entries = await readdir(join(here, 'src'), { recursive: true, withFileTypes: true })
+  const files = entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath ?? entry.path, entry.name)).sort()
+  for (const file of files) digest.update(file.slice(here.length)).update(await readFile(file))
+  return digest.digest('hex').slice(0, 8)
+}
+
 async function buildScript(assetManifest) {
   const result = await esbuild.build({
     entryPoints: [join(here, 'src', 'main.ts')],
@@ -110,6 +120,7 @@ async function buildScript(assetManifest) {
     define: {
       __TARANGCAT_ASSETS__: JSON.stringify(assetManifest),
       __TARANG_API_BASE__: JSON.stringify(apiBase),
+      __TARANGCAT_BUILD__: JSON.stringify(await sourceVersion()),
       'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production')
     },
     minify: !dev,

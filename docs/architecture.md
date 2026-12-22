@@ -22,12 +22,21 @@ starred list are Effect UI queries (`src/app/queries.ts`), not model fields:
 the query cache fetches, caches and refetches them, and the views read its
 results. State that belongs to one page,
 such as the reader, a feed form or the bulk panel, lives in the model's `page`,
-which each route change replaces. Only display preferences persist
-in the browser, under the existing `tarangcat.settings` key. `src/app/settings.ts`
+which each route change replaces. Display preferences persist in the
+browser under the existing `tarangcat.settings` key. `src/app/settings.ts`
 types them; a stored value that no longer decodes is dropped without losing the
 others. Storage failure leaves the settings usable for the session. The
-model is not saved into browser history: a reload starts from Tarang, not
-from a copy that may hold requests the reload abandoned.
+model is not saved into browser history: a reload never restores a copy
+that may hold requests the reload abandoned.
+
+The last feed and starred lists read from Tarang are also saved, under keys
+prefixed `tarangcat.queries`, for up to seven days. They hold only what
+Tarang returned, never an optimistic patch. A reload shows the saved list at
+once, marked with the time it was read, and refetches it; a failed refetch
+keeps it on screen with the alert. Each build drops lists saved by another,
+and storage failure keeps them for the session only. The host builds the
+app's query cache from the mount's context, so `src/main.ts` provides the
+persistence layer to the mount.
 
 ## Navigation and refresh
 

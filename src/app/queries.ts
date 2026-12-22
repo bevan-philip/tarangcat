@@ -1,20 +1,46 @@
 import * as Clock from 'effect/Clock'
 import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
+import * as KeyValueStore from 'effect/persistence/KeyValueStore'
 import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import * as S from 'effect/Schema'
 import * as Query from 'effect/ui/Query'
+import * as QueryPersistence from 'effect/ui/QueryPersistence'
 import { ApiError, Tarang } from '../data/tarang'
 import { ArticleId, FeedId, Follow, Importance, Post, StarredPost } from '../data/types'
 
 export const Feeds = S.Record(FeedId, Follow)
 export type Feeds = typeof Feeds.Type
 
+/** Set at build time (build.mjs) from the sources, so a deploy drops saved lists. */
+declare const __TARANGCAT_BUILD__: string
+
 // Tarang's scheduler fetches the feeds. These reads follow its SQLite state:
 // on entry, every minute while shown, when the tab shows again, and after a
 // write invalidates them. A write's optimistic patch holds off any fetch
-// until the write settles.
-const refetch = { staleTime: 0, refetchInterval: '1 minute' } as const
+// until the write settles. The last list read is saved in the browser, and a
+// reload shows it while it reads Tarang again.
+const refetch = { staleTime: 0, refetchInterval: '1 minute', persist: true } as const
+
+/**
+ * Saves the lists to localStorage, or for the session only when storage is
+ * disabled. A saved list comes back stale: shown at once, then refetched.
+ */
+export const persistence = QueryPersistence.layerKvs({
+  prefix: 'tarangcat.queries', maxAge: '7 days',
+  version: typeof __TARANGCAT_BUILD__ === 'undefined' ? undefined : __TARANGCAT_BUILD__
+}).pipe(Layer.provide(Layer.suspend(() => {
+  try {
+    const storage = localStorage
+    return KeyValueStore.layerStorage(() => storage)
+  } catch {
+    return KeyValueStore.layerMemory
+  }
+})))
+
+/** When this page loaded. A list read before then was restored from storage. */
+export const sessionStart = Date.now()
 
 /** Every feed with its previews, and the time they were read, which ages count from. */
 export class Summary extends Query.Service<Summary>()('tarangcat/Summary', {

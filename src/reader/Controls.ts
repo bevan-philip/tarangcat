@@ -7,7 +7,7 @@ import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { Msg, type Model } from '../app/model'
 import { WriteArticle } from '../app/commands'
-import type { StarredResult, SummaryResult } from '../app/queries'
+import { sessionStart, type StarredResult, type SummaryResult } from '../app/queries'
 import { Route } from '../app/routes'
 import { ArticleId, type Post } from '../data/types'
 import { articleLabel, safeUrl } from './sanitization'
@@ -97,11 +97,25 @@ export function openOriginal(h: Html.H<Msg>, post: Post) {
   return href && sourceLink(h, post).attrs({ href, target: '_blank' }).children('Open original ↗')
 }
 
-// A failed read keeps showing the last list, if any, until a retry succeeds.
+// When the list on screen was saved by an earlier visit, or null for one read now.
+function savedAt(result: AsyncResult.AsyncResult<unknown, unknown>) {
+  const shown = result._tag === 'Failure' ? Option.getOrUndefined(result.previousSuccess) : result
+  if (shown?._tag !== 'Success' || shown.timestamp >= sessionStart) return null
+  const sameDay = new Date(shown.timestamp).toDateString() === new Date(sessionStart).toDateString()
+  return new Date(shown.timestamp).toLocaleString(undefined, sameDay ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+// A failed read keeps showing the last list, if any, until a retry succeeds. A
+// list saved by an earlier visit says when it was read, until Tarang replaces it.
 export function refreshAlert(h: Html.H<Msg>, result: SummaryResult | StarredResult) {
   const retrying = result.waiting
-  return result._tag === 'Failure' && h.p.attr('role', 'alert').children(
+  const saved = savedAt(result)
+  if (result._tag !== 'Failure') {
+    return saved !== null && retrying && h.p.attr('role', 'status').children(`Showing the list from ${saved}. Refreshing…`)
+  }
+  return h.p.attr('role', 'alert').children(
     'Articles could not be refreshed. Check the connection to Tarang and try again. ',
+    saved === null ? '' : `Showing the list from ${saved}. `,
     h.button.attr('type', 'button').disabled(retrying).on('click', Msg.Refresh())
       .children(retrying ? 'Trying again…' : 'Try again')
   )

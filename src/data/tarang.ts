@@ -6,7 +6,7 @@ import type * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Schema from 'effect/Schema'
-import { articleExcerpt } from '../reader/sanitization'
+import { articleExcerpt } from './excerpt'
 import {
   ArticleId, FeedId, type Follow, type FullPost, Importance, type Post, type StarredPost, type WireArticlePreview, type WireFeed,
   WireArticle, WireArticleState, WireCategories, WireCreated, WireFeedDetail, WireStarred, WireSummary

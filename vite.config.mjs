@@ -66,7 +66,7 @@ function contentSecurityPolicy() {
         "default-src 'none'", "script-src 'self'", "font-src 'self'",
         // Effect UI sets style attributes, as on the router's hidden announcer.
         "style-src 'self' 'unsafe-inline'",
-        // Articles and favicons load images from anywhere.
+        // Articles load images from anywhere.
         "img-src 'self' http: https:",
         `connect-src ${connect}`, "base-uri 'none'", "form-action 'none'"
       ].join('; ')

@@ -24,8 +24,9 @@ The browser tests also need `pnpm exec playwright install chromium`, or an insta
 It is meant to run on a private network such as a tailnet, with [`serve.mjs`](serve.mjs) serving the build.
 
 - The browser calls Tarang directly, so build with a `TARANG_API_BASE` that browsing devices can reach. `localhost` would mean the browsing device. Leave off any trailing slash and the `/tarang/v1` suffix.
+- Feed icons come from `serve.mjs`, which finds and caches them ([`favicons.mjs`](favicons.mjs)). Set `TARANG_API_BASE` when running it as well as when building, and let it reach the internet and write to `.cache/favicons`, or to `FAVICON_CACHE`. Without these the list shows globes.
 - There is no login, and `serve.mjs` listens on all interfaces. Restrict both its port and Tarang's with the host firewall and the tailnet access policy.
-- Another web server must reproduce the route fallback (`appPath`), caching and compression in `serve.mjs`, at the origin root.
+- Another web server must reproduce the route fallback (`appPath`), caching and compression in `serve.mjs`, at the origin root, and pass `/favicon/` on to it.
 - `/add?url=…` works as a bookmarklet target (`Add` in [`src/app/routes.ts`](src/app/routes.ts)). Followed URLs then reach the server, so consider leaving query strings out of access logs.
 
 ## Changing it

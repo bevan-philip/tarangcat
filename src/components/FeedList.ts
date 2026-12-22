@@ -192,10 +192,7 @@ function importanceTabs(h: Html.H<Msg>, tag: string, frequency: Importance, avai
   )))
 }
 
-function favicon(url: string) {
-  try { return new URL('/favicon.ico', url).href } catch { return svg.globe }
-}
-
+// favicons.mjs answers /favicon/<id>, with an error when a site has no icon.
 // Image error payloads don't include the target. One capture listener handles
 // all current and future favicons without tracking image failures in app state.
 const fallbackIcons = Mount.make('FallbackIcons', {}, (list: HTMLOListElement) => {
@@ -240,7 +237,7 @@ function feedRow(h: Html.H<Msg>, m: Model, list: ListPage, bulk: ListPage['bulk'
     bulk && feedSelection(h, m, bulk, feed),
     h.a.attr('name', id),
     h.h3(
-      h.a.attrs(link).children(h.img.class('favicon').attrs({ src: favicon(feed.url), width: '20', height: '20' })),
+      h.a.attrs(link).children(h.img.class('favicon').attrs({ src: `/favicon/${feed.id}`, width: '20', height: '20' })),
       h.a.class('url').attrs(link).children(feed.title || feed.url),
       time !== 0 && h.span.class('latest').children(ageLabel(age)),
       h.a.class('edit').attrs({ href: Route.Edit.href({ params: { id: feed.id } }), title: 'edit' }).children(h.img.attr('src', images['270f']))

@@ -56,13 +56,19 @@ test('a reload without Tarang keeps the saved list and says how old it is', asyn
 test('a list read in this visit does not claim to be saved while it refreshes', async ({ page }) => {
   await page.route('https://example.test/**', route => route.abort())
   let reads = 0
+  /** @type {(value?: unknown) => void} */
+  let answer
+  const answered = new Promise(resolve => { answer = resolve })
   await page.route('**/tarang/v1/summary', async route => {
-    if (++reads > 1) await new Promise(resolve => setTimeout(resolve, 500))
+    if (++reads > 1) await answered
     await route.fulfill({ json: summary(`Read ${reads}`) })
   })
   await page.goto('/tag/News')
   await expect(page.locator('a.url')).toHaveText('Read 1')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(() => reads).toBe(2)
+  await expect(page.getByRole('status')).toHaveCount(0)
+  answer()
   await expect(page.locator('a.url')).toHaveText('Read 2')
   await expect(page.getByRole('status')).toHaveCount(0)
 })

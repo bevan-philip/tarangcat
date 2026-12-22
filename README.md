@@ -28,6 +28,16 @@ It is meant to run on a private network such as a tailnet, with [`serve.mjs`](se
 - Another web server must reproduce the route fallback (`appPath`), caching and compression in `serve.mjs`, at the origin root.
 - `/add?url=…` works as a bookmarklet target (`Add` in [`src/app/routes.ts`](src/app/routes.ts)). Followed URLs then reach the server, so consider leaving query strings out of access logs.
 
+## Clipping to Obsidian
+
+An article open in the reader gives [Obsidian Web Clipper](https://obsidian.md/clipper) its title, feed name, date and description. The clipper's own `{{url}}` is always the address of the tab, so add a template for tarangcat in the clipper's settings:
+
+1. Duplicate the default template, and move the copy above any other that matches the same pages.
+2. Set its trigger to the reader's address on your instance, such as `https://tarangcat.example/view/`.
+3. Change the `source` property to `{{meta:property:og:url}}`, the article's original address.
+
+`{{author}}` stays empty, as Tarang does not store authors.
+
 ## Changing it
 
 - Effect UI is experimental, so `effect` is pinned to an exact version. Run `pnpm test:browser` when upgrading it.

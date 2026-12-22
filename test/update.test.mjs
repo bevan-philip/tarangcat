@@ -8,7 +8,7 @@ let App, Msg, Route, commands, ApiError
 let remove
 
 before(async () => {
-  const compiled = await compile('app/App.ts', 'app/model.ts', 'app/routes.ts', 'app/commands.ts', 'data/tarang.ts')
+  const compiled = await compile('App.ts', 'app/model.ts', 'app/routes.ts', 'app/commands.ts', 'data/tarang.ts')
   remove = compiled.remove
   const { modules } = compiled
   ;({ App } = modules.App)

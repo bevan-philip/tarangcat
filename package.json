@@ -11,7 +11,7 @@
     "build": "vite build",
     "dev": "vite",
     "serve": "node serve.mjs",
-    "test": "node --test test/adapter.test.mjs",
+    "test": "node --test test/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:browser": "playwright test"
   },

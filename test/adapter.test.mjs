@@ -1,38 +1,23 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { test, before, after } from 'node:test'
 
-import { build } from 'vite'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Fiber from 'effect/Fiber'
 import * as Layer from 'effect/Layer'
 import * as TestClock from 'effect/testing/TestClock'
+import { compile } from './compile.mjs'
 
 let adapter
-let temporaryDirectory
+let remove
 
 before(async () => {
-  // Keep the compiled adapter under the project so it imports the same Effect runtime.
-  temporaryDirectory = await mkdtemp(join(process.cwd(), '.tarangcat-adapter-'))
-  // A server build leaves the packages external and the API base unset (same-origin).
-  await build({
-    configFile: false,
-    logLevel: 'silent',
-    build: {
-      ssr: join(process.cwd(), 'src', 'data', 'tarang.ts'),
-      outDir: temporaryDirectory,
-      rolldownOptions: { output: { entryFileNames: 'tarang.mjs' } }
-    }
-  })
-  adapter = await import(pathToFileURL(join(temporaryDirectory, 'tarang.mjs')).href)
+  const compiled = await compile('data/tarang.ts')
+  remove = compiled.remove
+  adapter = compiled.modules.tarang
 })
 
-after(async () => {
-  await rm(temporaryDirectory, { recursive: true, force: true })
-})
+after(() => remove?.())
 
 // The real one needs a DOM; the browser tests cover it.
 function plainText(...sources) {

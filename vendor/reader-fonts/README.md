@@ -1,6 +1,6 @@
 # Reader fonts
 
-The build copies these unmodified WOFF2 files and their licences to `/fonts/reader/`. Each family is licensed under SIL Open Font License 1.1. The licences retain upstream copyright and reserved font names.
+The build serves these unmodified WOFF2 files, content-hashed, from `/assets/` and copies their licences to `/fonts/reader/`. Each family is licensed under SIL Open Font License 1.1. The licences retain upstream copyright and reserved font names.
 
 | Family | Official repository | Pinned commit | Source path | Licence |
 |---|---|---|---|---|

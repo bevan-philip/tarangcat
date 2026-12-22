@@ -1,6 +1,6 @@
 //
 // Build: esbuild for the bundle, dart-sass for the stylesheet, content hashes on both
-// and on the vendored images, plus the vendored fonts.
+// and on the vendored images and fonts.
 //
 //   node build.mjs [--watch] [--dev]
 //
@@ -64,14 +64,25 @@ async function emitImages() {
   return manifest
 }
 
-// The vendored stylesheet references ../fonts/*.woff2, so the fonts have to sit one level
-// up from /assets/.
-async function copyFonts() {
-  await cp(join(vendor, 'fonts'), join(outDir, 'fonts'), { recursive: true })
-  await cp(join(here, 'vendor', 'reader-fonts'), join(outDir, 'fonts', 'reader'), { recursive: true })
+//
+// The fonts, content-hashed and mapped by the URL the stylesheet gives them: the vendored
+// sheet uses ../fonts/*.woff2, the overrides /fonts/reader/*.woff2. The reader fonts'
+// licences stay at /fonts/reader/.
+//
+async function emitFonts() {
+  const sources = [[join(vendor, 'fonts'), '../fonts/'], [join(here, 'vendor', 'reader-fonts'), '/fonts/reader/']]
+  const fonts = new Map()
+  await mkdir(join(outDir, 'fonts', 'reader'), { recursive: true })
+  await Promise.all(sources.map(async ([source, prefix]) => {
+    for (const file of await readdir(source)) {
+      if (extname(file) === '.woff2') fonts.set(prefix + file, await emit(file, await readFile(join(source, file))))
+      else if (prefix === '/fonts/reader/') await cp(join(source, file), join(outDir, 'fonts', 'reader', file))
+    }
+  }))
+  return fonts
 }
 
-async function buildStyles() {
+async function buildStyles(fonts) {
   const result = sass.compile(join(here, 'src', 'styles', 'app.scss'), {
     style: dev ? 'expanded' : 'compressed',
     loadPaths: [join(here, 'src', 'styles')],
@@ -80,7 +91,13 @@ async function buildStyles() {
     silenceDeprecations: ['import', 'global-builtin', 'color-functions', 'slash-div'],
     quietDeps: true
   })
-  return emit('app.css', result.css)
+  // Point every font at its hashed copy. A font the build doesn't know would 404.
+  const css = result.css.replace(/url\((["']?)([^"')]+\.woff2)\1\)/g, (_, quote, url) => {
+    const hashed = fonts.get(url)
+    if (!hashed) throw new Error(`the stylesheet references ${url}, which is not a vendored font`)
+    return `url(${quote}${hashed}${quote})`
+  })
+  return emit('app.css', css)
 }
 
 async function buildScript(assetManifest) {
@@ -107,7 +124,7 @@ async function buildScript(assetManifest) {
   return emit('app.js', result.outputFiles[0].contents)
 }
 
-function indexHtml({ script, style, images }) {
+function indexHtml({ script, style, images, fonts }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -122,6 +139,9 @@ function indexHtml({ script, style, images }) {
   <link rel="icon" type="image/png" sizes="16x16" href="${images.png.favicon}">
 
   <link rel="stylesheet" href="${style}">
+  <!-- The list's Latin text needs these. Without a preload they wait for the stylesheet. -->
+  <link rel="preload" href="${fonts.get('../fonts/inria-400x.woff2')}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="${fonts.get('../fonts/inria-700x.woff2')}" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
   <div id="fraidy"></div>
@@ -135,10 +155,10 @@ async function build() {
   await rm(outDir, { recursive: true, force: true })
   await mkdir(assetsDir, { recursive: true })
 
-  const [images] = await Promise.all([emitImages(), copyFonts()])
+  const [images, fonts] = await Promise.all([emitImages(), emitFonts()])
 
-  const [style, script] = await Promise.all([buildStyles(), buildScript(images)])
-  await writeFile(join(outDir, 'index.html'), indexHtml({ script, style, images }))
+  const [style, script] = await Promise.all([buildStyles(fonts), buildScript(images)])
+  await writeFile(join(outDir, 'index.html'), indexHtml({ script, style, images, fonts }))
 
   console.log(`built ${script} and ${style}${apiBase ? ` (api: ${apiBase})` : ''}`)
 }

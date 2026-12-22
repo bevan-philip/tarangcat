@@ -77,3 +77,35 @@ test('an importance that is not a tier is dropped from the URL', async ({ page }
   await expect(page.locator('a.url')).toHaveText('Daily feed')
   await expect(page.locator('#imps li.active')).toHaveText('🌄 Frequent')
 })
+
+test('the list uses the fonts the shell preloads, fetching each once, and every font is cached for good', async ({ page, request }) => {
+  const feeds = [{
+    pk: 1, name: 'Daily feed', url: 'https://example.test/feed', category: { pk: 1, name: 'News' },
+    refresh_interval: 3600, articles: []
+  }]
+  await page.route('**/tarang/v1/summary', route => route.fulfill({ json: { feeds } }))
+  await page.route('https://example.test/**', route => route.abort())
+  const fonts = []
+  page.on('request', req => { if (req.url().endsWith('.woff2')) fonts.push(new URL(req.url()).pathname) })
+  await page.goto('/tag/News')
+  await expect(page.locator('a.url')).toHaveText('Daily feed')
+  const used = await page.evaluate(async () => {
+    await document.fonts.ready
+    return [...document.fonts].filter(font => font.status === 'loaded' && font.family.includes('Inria Sans')).map(font => font.weight)
+  })
+  expect(used.sort()).toEqual(['400', '700'])
+
+  const html = await (await request.get('/')).text()
+  const preloads = [...html.matchAll(/rel="preload" href="([^"]+)"/g)].map(match => match[1])
+  expect(preloads).toHaveLength(2)
+  for (const font of preloads) expect(fonts.filter(path => path === font), font).toHaveLength(1)
+
+  const css = await (await request.get(html.match(/rel="stylesheet" href="([^"]+)"/)[1])).text()
+  const all = [...css.matchAll(/url\("([^"]+\.woff2)"\)/g)].map(match => match[1])
+  expect(all.length).toBeGreaterThan(preloads.length)
+  for (const font of all) {
+    const response = await request.get(font)
+    expect(response.status(), font).toBe(200)
+    expect(response.headers()['cache-control'], font).toBe('public, max-age=31536000, immutable')
+  }
+})

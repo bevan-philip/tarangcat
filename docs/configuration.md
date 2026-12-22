@@ -16,4 +16,4 @@
 | `pnpm test:browser` | Builds and runs the [browser checks](reader.md#browser-checks). |
 | `pnpm typecheck` | Checks TypeScript without emitting files. |
 
-The build uses esbuild and Dart Sass. Output consists of `index.html`, content-hashed JavaScript, CSS and images under `assets/`, and copied `fonts/`. The build targets Safari 15, Chrome 100, and Firefox 100 or later.
+The build uses esbuild and Dart Sass. Output consists of `index.html`, content-hashed JavaScript, CSS, images and fonts under `assets/`, and the reader fonts' licences under `fonts/reader/`. The build targets Safari 15, Chrome 100, and Firefox 100 or later.

@@ -6,24 +6,32 @@ We've also migrated it to [Effect](https://effect.website/) and [Effect UI](http
 
 Everything here downwards is all LLM-speak. You've been warned.
 
-## Documentation
+## Running it
 
-- [Tutorial: run locally](docs/tutorial.md)
-- [How-to: deploy](docs/deployment.md)
-- [How-to: read cached articles](docs/reader.md)
-- [Reference: configuration and commands](docs/configuration.md)
-- [Explanation: architecture](docs/architecture.md)
-- [Reference: vendored Fraidycat files](vendor/fraidycat/VENDORED.md)
-
-## Requirements
-
-Node.js 20.19 or 22.12 and later, pnpm, and a running Tarang instance with the `/tarang/v1` API are required. `pnpm build` produces `dist/`. Use `pnpm serve` or [configure the server for application routes](docs/deployment.md) so deep links work.
-
-## Development checks
+Tarangcat needs a running [Tarang](https://github.com/bevan-philip/tarang) instance. Scripts and the supported Node versions are in [`package.json`](package.json); `TARANG_API_BASE` is explained in [`vite.config.mjs`](vite.config.mjs).
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm test
-pnpm typecheck
-pnpm build
+TARANG_API_BASE=http://127.0.0.1:3000 pnpm dev
 ```
+
+If the feed list does not load but `/tarang/v1/summary` opens directly on the Tarang origin, check Tarang's CORS policy: it must permit the frontend's origin.
+
+The browser tests also need `pnpm exec playwright install chromium`, or an installed browser named in `PLAYWRIGHT_CHANNEL`.
+
+## Deploying it
+
+It is meant to run on a private network such as a tailnet, with [`serve.mjs`](serve.mjs) serving the build.
+
+- The browser calls Tarang directly, so build with a `TARANG_API_BASE` that browsing devices can reach. `localhost` would mean the browsing device. Leave off any trailing slash and the `/tarang/v1` suffix.
+- There is no login, and `serve.mjs` listens on all interfaces. Restrict both its port and Tarang's with the host firewall and the tailnet access policy.
+- Another web server must reproduce the route fallback (`appPath`), caching and compression in `serve.mjs`, at the origin root.
+- `/add?url=…` works as a bookmarklet target (`Add` in [`src/app/routes.ts`](src/app/routes.ts)). Followed URLs then reach the server, so consider leaving query strings out of access logs.
+
+## Changing it
+
+- Effect UI is experimental, so `effect` is pinned to an exact version. Run `pnpm test:browser` when upgrading it.
+- A new route in `src/app/routes.ts` also needs adding to `appPath` in `serve.mjs`.
+- Opening an article's original from the browser's context menu cannot mark it read: the page never sees that navigation. `articleEvents` in [`src/reader/Controls.ts`](src/reader/Controls.ts) handles the clicks it can see.
+- OPML and Fraidycat's activity sparklines are deferred, not dropped.
+- Where third-party files came from, and how to update them: [Fraidycat](vendor/fraidycat/VENDORED.md), [reader fonts](vendor/reader-fonts/README.md).

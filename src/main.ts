@@ -13,7 +13,7 @@ import { TarangLive } from './data/tarang'
 import './styles/app.scss'
 
 const props = Router.currentRoute(Route).pipe(Effect.map(route => ({ route, settings: loadSettings() })))
-const root = BrowserHost.mount(App, props, document.getElementById('fraidy')!, { head: false })
+const root = BrowserHost.mount(App, props, document.getElementById('fraidy')!)
 // The host builds the app's query cache from the mount's context, so the
 // saved lists are provided here.
 Effect.runFork(root.pipe(

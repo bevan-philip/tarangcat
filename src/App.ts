@@ -1,10 +1,13 @@
 import * as Option from 'effect/Option'
 import * as AsyncResult from 'effect/reactivity/AsyncResult'
+import * as Head from 'effect/ui/Head'
+import * as HtmlHead from 'effect/ui/html/HtmlHead'
 import { images, svg, webp } from './assets'
 import { feedForm } from './components/FeedForm'
 import { addLink, feedList } from './components/FeedList'
 import { settings } from './components/Settings'
 import { starred } from './components/Starred'
+import { articleHead } from './reader/metadata'
 import { reader } from './reader/Reader'
 import { subscriptions } from './app/browser'
 import { categoriesFrom, visibleCategories } from './app/categories'
@@ -56,10 +59,19 @@ const view = AppDef.view((h, m) => {
   ))
 })
 
+const defaultHead = [
+  Head.title('tarangcat'),
+  HtmlHead.meta({ name: 'description', content: "Fraidycat's interface, fed from Tarang." })
+]
+
 export const App = AppDef.make({
   init: $ => {
     const model = initialModel($.props.route, $.props.settings)
     return $.set(model).run(...loadPage(model))
   },
-  update, subscriptions, view
+  update, subscriptions, view,
+  head: ({ model, queries }) => {
+    const loaded = model.page._tag === 'View' ? Option.getOrNull(AsyncResult.value(queries.article)) : null
+    return loaded ? articleHead(loaded.post, loaded.feed?.title) : defaultHead
+  }
 })

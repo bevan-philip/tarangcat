@@ -13,7 +13,7 @@ import {
   Msg, type Page, type Reader
 } from './model'
 import type { Feeds } from './queries'
-import { Route } from './routes'
+import { isList, Route } from './routes'
 import { applySettings } from './settings'
 
 type Step = Component.Step<Model, Msg, never>
@@ -35,15 +35,16 @@ function withReader(page: Page, change: (reader: Reader) => Reader | null): Page
   return reader ? { ...page, reader } : page
 }
 
-function pageFor(route: Route, m?: Model): Page {
+function pageFor(route: Route, m?: Model, pushed = false): Page {
   switch (route._tag) {
     case 'Home':
     case 'Tag': return { _tag: 'List', sortOpen: false, bulk: null }
     case 'Starred': return { _tag: 'Starred' }
     case 'Settings': return { _tag: 'Settings' }
     case 'View': {
-      const back = m?.route._tag === 'Starred' ? m.route : null
-      return { _tag: 'View', reader: { id: route.params.id, back, confirmed: null } }
+      const back = m && (isList(m.route) || m.route._tag === 'Starred') ? m.route : null
+      const exit = back && pushed ? 'history' : 'link'
+      return { _tag: 'View', reader: { id: route.params.id, back, exit, confirmed: null } }
     }
     case 'Edit': return { _tag: 'Edit', id: route.params.id, form: { _tag: 'Loading' } }
     case 'Add': {
@@ -57,10 +58,10 @@ function pageFor(route: Route, m?: Model): Page {
   }
 }
 
-function routeState(route: Route, m?: Model) {
+function routeState(route: Route, m?: Model, pushed = false) {
   const save = m?.save ?? 'idle'
   return {
-    route, page: pageFor(route, m),
+    route, page: pageFor(route, m, pushed),
     save: save === 'idle' ? save : 'detached' as const
   }
 }
@@ -130,7 +131,7 @@ export const update = AppDef.update(($, msg) => {
   switch (msg._tag) {
     case 'Navigate': return $.run(Router.push(Route, msg.route).pipe(Command.asNoop))
     case 'RouteChanged': {
-      const next: Model = { ...m, ...routeState(msg.route, m) }
+      const next: Model = { ...m, ...routeState(msg.route, m, msg.pushed) }
       return $.set(next).run(Command.interrupt(LoadEdit), ...loadPage(next))
     }
     case 'Refresh': return $.run(ReloadLists.make())
@@ -147,6 +148,13 @@ export const update = AppDef.update(($, msg) => {
       return $.evolve({ settings, page, expanded }).run(SaveSettings.make({ settings }))
     }
     case 'RetryReader': return m.page._tag === 'View' ? $.run(ReloadArticle.make({ id: m.page.reader.id })) : $
+    case 'LeaveReader': {
+      const { page } = m
+      if (page._tag !== 'View' || page.reader.exit === 'leaving') return $
+      if (page.reader.exit === 'link') return $.run(Router.push(Route, msg.back).pipe(Command.asNoop))
+      return $.evolve({ page: { ...page, reader: { ...page.reader, exit: 'leaving' } } })
+        .run(Router.Back.make().pipe(Command.asNoop))
+    }
     // The article query loads once per opening, so this marks it read once,
     // queued behind any other write for it.
     case 'ArticleOpened': {

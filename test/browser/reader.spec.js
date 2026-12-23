@@ -133,6 +133,45 @@ for (const [name, leave] of /** @type {const} */ ([
   })
 }
 
+for (const [name, leave] of /** @type {const} */ ([
+  ['the back link', page => page.getByRole('link', { name: 'Back to feeds' }).click()],
+  ['Escape', page => page.keyboard.press('Escape')]
+])) {
+  test(`leaving the reader with ${name} returns to the same place in the list that opened it`, async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 300 })
+    await mockApi(page, () => summary(Array.from({ length: 10 }, (_, index) => article(index + 1))))
+    // The feed's own route would add its importance.
+    await page.goto('/tag/Outdoors')
+    await page.getByRole('link', { name: 'Toggle posts' }).click()
+    const link = page.getByRole('link', { name: 'Article 10', exact: true })
+    await link.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const position = await page.evaluate(() => window.scrollY)
+    expect(position).toBeGreaterThan(0)
+    await link.click()
+    await expect(page.getByRole('heading', { name: 'Article 10', exact: true })).toBeFocused()
+    await leave(page)
+    await expect(page).toHaveURL('/tag/Outdoors')
+    await expect(link).toBeInViewport()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(position)
+    // It went back rather than adding an entry.
+    await page.goForward()
+    await expect(page).toHaveURL('/view/10')
+  })
+}
+
+test('an article opened directly links to its feed, and a modified click keeps the reader open', async ({ page, context }) => {
+  await mockApi(page)
+  await openReader(page)
+  const back = page.getByRole('link', { name: 'Back to feeds' })
+  const [tab] = await Promise.all([context.waitForEvent('page'), back.click({ modifiers: ['ControlOrMeta'] })])
+  await tab.close()
+  await expect(page).toHaveURL('/view/1')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Article 1', exact: true })).toBeVisible()
+  await back.click()
+  await expect(page).toHaveURL('/tag/Outdoors?importance=1')
+})
+
 for (const direct of [false, true]) {
   test(`never shows the previous article while the next one loads, ${direct ? 'directly' : 'through the list'}`, async ({ page }) => {
     await mockApi(page)

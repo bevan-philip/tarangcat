@@ -38,7 +38,7 @@ function withReader(page: Page, change: (reader: Reader) => Reader | null): Page
 function pageFor(route: Route, m?: Model): Page {
   switch (route._tag) {
     case 'Home':
-    case 'Tag': return { _tag: 'List', sortOpen: false, expanded: {}, bulk: null }
+    case 'Tag': return { _tag: 'List', sortOpen: false, bulk: null }
     case 'Starred': return { _tag: 'Starred' }
     case 'Settings': return { _tag: 'Settings' }
     case 'View': {
@@ -67,7 +67,7 @@ function routeState(route: Route, m?: Model) {
 
 export function initialModel(route: Route, settings: Model['settings']): Model {
   return {
-    ...routeState(route), settings,
+    ...routeState(route), settings, expanded: {},
     articleErrors: {}, bulkBusy: false
   }
 }
@@ -135,16 +135,16 @@ export const update = AppDef.update(($, msg) => {
     }
     case 'Refresh': return $.run(ReloadLists.make())
     case 'ToggleSort': return $.evolve({ page: withList(m.page, list => ({ ...list, sortOpen: !list.sortOpen })) })
-    case 'ToggleFeed': return $.evolve({ page: withList(m.page, list => {
-      const expanded = list.expanded[msg.id] ?? (m.settings['mode-expand'] === 'all')
-      return { ...list, expanded: { ...list.expanded, [msg.id]: !expanded } }
-    }) })
+    case 'ToggleFeed': {
+      const expanded = m.expanded[msg.id] ?? (m.settings['mode-expand'] === 'all')
+      return $.evolve({ expanded: { ...m.expanded, [msg.id]: !expanded } })
+    }
     case 'Setting':
     case 'ReaderSetting': {
       const settings = applySettings(m.settings, msg.change, msg._tag === 'Setting')
-      const page = withList(m.page, list =>
-        ({ ...list, sortOpen: false, expanded: 'mode-expand' in msg.change ? {} : list.expanded }))
-      return $.evolve({ settings, page }).run(SaveSettings.make({ settings }))
+      const page = withList(m.page, list => ({ ...list, sortOpen: false }))
+      const expanded = 'mode-expand' in msg.change ? {} : m.expanded
+      return $.evolve({ settings, page, expanded }).run(SaveSettings.make({ settings }))
     }
     case 'RetryReader': return m.page._tag === 'View' ? $.run(ReloadArticle.make({ id: m.page.reader.id })) : $
     // The article query loads once per opening, so this marks it read once,

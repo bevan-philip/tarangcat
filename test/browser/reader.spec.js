@@ -114,6 +114,25 @@ test('opens cached content, preserves formatting, and returns to the same catego
   expect(errors).toEqual([])
 })
 
+for (const [name, leave] of /** @type {const} */ ([
+  ['the back link', page => page.getByRole('link', { name: 'Back to feeds' }).click()],
+  ['Escape', page => page.keyboard.press('Escape')],
+  ['the browser', page => page.goBack()]
+])) {
+  test(`feeds stay open after leaving the reader with ${name}`, async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tag/Outdoors?importance=1')
+    const toggle = page.getByRole('link', { name: 'Toggle posts' })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await page.getByRole('link', { name: 'Article 1', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Article 1', exact: true })).toBeFocused()
+    await leave(page)
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
+}
+
 for (const direct of [false, true]) {
   test(`never shows the previous article while the next one loads, ${direct ? 'directly' : 'through the list'}`, async ({ page }) => {
     await mockApi(page)

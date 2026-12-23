@@ -41,7 +41,7 @@ export type FeedWrite = typeof FeedWrite.Type
 // The state of the current route's page, reset on every route change. Fetched
 // lists live in the queries (queries.ts), not here. Home and Tag share List. Add starts with a prefilled draft. Edit loads its draft first.
 const Page = S.TaggedUnion({
-  List: { sortOpen: S.Boolean, expanded: Selection, bulk: S.NullOr(Bulk) },
+  List: { sortOpen: S.Boolean, bulk: S.NullOr(Bulk) },
   Starred: {},
   Settings: {},
   View: { reader: Reader },
@@ -53,6 +53,9 @@ export type ListPage = Extract<Page, { _tag: 'List' }>
 export type FormPage = Extract<Page, { _tag: 'Add' | 'Edit' }>
 export const Model = S.Struct({
   route: Route, page: Page, settings: Settings,
+  // Feeds opened or closed by hand, against the Expand All setting. Kept here so
+  // that they outlive the list page, as when an article opens.
+  expanded: Selection,
   // The failed write, by article ID. Try again repeats it.
   articleErrors: S.Record(ArticleId, ArticleWrite),
   save: Save,

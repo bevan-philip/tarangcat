@@ -23,8 +23,13 @@ export type ArticleWrite = typeof ArticleWrite.Type
 const Confirmed = S.Struct({ is_read: S.Boolean, is_starred: S.Boolean })
 // The open article comes from its query. Flags Tarang confirmed while the
 // reader is open win over the query's, which a PATCH can settle after the GET
-// that loaded them. back is set when the page that opened it should be.
-const Reader = S.Struct({ id: ArticleId, back: S.NullOr(Route), confirmed: S.NullOr(Confirmed) })
+// that loaded them. back is the list that opened the article, or null when it was
+// opened directly. exit is history when that list is the previous history entry,
+// so going back restores its scroll position; otherwise leaving follows a link.
+// Going back takes a moment, and leaving marks it so that it happens only once.
+const Reader = S.Struct({
+  id: ArticleId, back: S.NullOr(Route), exit: S.Literals(['link', 'history', 'leaving']), confirmed: S.NullOr(Confirmed)
+})
 export type Reader = typeof Reader.Type
 // A save outlives the form that started it. Once that form's route is left,
 // the save is detached: it still blocks other saves, but its result no longer
@@ -41,7 +46,7 @@ export type FeedWrite = typeof FeedWrite.Type
 // The state of the current route's page, reset on every route change. Fetched
 // lists live in the queries (queries.ts), not here. Home and Tag share List. Add starts with a prefilled draft. Edit loads its draft first.
 const Page = S.TaggedUnion({
-  List: { sortOpen: S.Boolean, expanded: Selection, bulk: S.NullOr(Bulk) },
+  List: { sortOpen: S.Boolean, bulk: S.NullOr(Bulk) },
   Starred: {},
   Settings: {},
   View: { reader: Reader },
@@ -53,6 +58,9 @@ export type ListPage = Extract<Page, { _tag: 'List' }>
 export type FormPage = Extract<Page, { _tag: 'Add' | 'Edit' }>
 export const Model = S.Struct({
   route: Route, page: Page, settings: Settings,
+  // Feeds opened or closed by hand, against the Expand All setting. Kept here so
+  // that they outlive the list page, as when an article opens.
+  expanded: Selection,
   // The failed write, by article ID. Try again repeats it.
   articleErrors: S.Record(ArticleId, ArticleWrite),
   save: Save,
@@ -69,11 +77,11 @@ export function editorOf(page: Page): Editor | null {
 }
 
 export const Msg = UiSchema.TaggedEnum({
-  Navigate: { route: Route }, RouteChanged: { route: Route },
+  Navigate: { route: Route }, RouteChanged: { route: Route, pushed: S.Boolean },
   Refresh: {},
   // The sort menu toggles its choices. The reader's selects always set them.
   Setting: { change: SettingsChange }, ReaderSetting: { change: SettingsChange }, ToggleSort: {}, ToggleFeed: { id: FeedId },
-  RetryReader: {}, ArticleOpened: { id: ArticleId },
+  RetryReader: {}, LeaveReader: { back: Route }, ArticleOpened: { id: ArticleId },
   WriteArticle: { id: ArticleId, write: ArticleWrite },
   ArticleSaved: { id: ArticleId, result: Confirmed }, ArticleFailed: { id: ArticleId, write: ArticleWrite },
   RetryEdit: {}, EditLoaded: { draft: Draft }, EditFailed: { error: S.String },

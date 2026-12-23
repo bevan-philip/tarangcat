@@ -1,6 +1,7 @@
 // How the model answers messages, without a browser or a view.
 import assert from 'node:assert/strict'
 import { test, before, after } from 'node:test'
+import * as Router from 'effect/ui/Router'
 import * as Story from 'effect/ui/testing/Story'
 import { compile } from './compile.mjs'
 
@@ -46,7 +47,7 @@ test('a save opens the saved feed’s tab, and a second submit is ignored while 
 test('a save whose form was left blocks other saves but does not navigate', () => {
   const story = start(Route.Add()).keepPending('summary')
   story.send(Msg.SubmitFeed()).keepPending(commands.SaveFeed)
-  story.send(Msg.RouteChanged({ route: Route.Add({ search: { url: 'https://other.test' } }) }))
+  story.send(Msg.RouteChanged({ route: Route.Add({ search: { url: 'https://other.test' } }), pushed: true }))
   assert.equal(story.model.save, 'detached')
   story.send(Msg.SubmitFeed())
   assert.deepEqual(names(story), ['SaveFeed'])
@@ -66,7 +67,7 @@ test('a failed save keeps the draft and reports the reason', () => {
 
 test('a feed that loads after its form was left does not reach the new page', () => {
   const story = start(Route.Edit({ params: { id: '1' } })).keepPending('summary').keepPending(commands.LoadEdit)
-  story.send(Msg.RouteChanged({ route: Route.Add() }))
+  story.send(Msg.RouteChanged({ route: Route.Add(), pushed: true }))
   assert.deepEqual(names(story), [])
   const { page } = story.model
   story.send(Msg.EditLoaded({ draft })).send(Msg.EditFailed({ error: 'Gone' }))
@@ -133,4 +134,18 @@ test('choosing the current setting again clears it from the menu but not from th
   story.keepPending(story.pending[0].command)
   story.send(Msg.Setting({ change }))
   assert.deepEqual(story.model.settings, {})
+})
+
+test('leaving the reader goes back once to the list that opened it, or follows the link when none did', () => {
+  const back = Route.Home()
+  const view = Route.View({ params: { id: '1' } })
+  const opened = start(back).keepPending('summary')
+  opened.send(Msg.RouteChanged({ route: view, pushed: true })).keepPending('article')
+  opened.send(Msg.LeaveReader({ back })).keepPending(Router.Back)
+  opened.send(Msg.LeaveReader({ back }))
+  assert.deepEqual(names(opened).filter(name => name.includes('Router')), ['effect/ui/Router/Back'])
+
+  const direct = start(view).keepPending('article')
+  direct.send(Msg.LeaveReader({ back })).keepPending(Router.Push)
+  assert.deepEqual(names(direct).filter(name => name.includes('Router')), ['effect/ui/Router/Push'])
 })

@@ -33,7 +33,8 @@ export const Alert = Command.make('Alert', { args: { message: Schema.String } },
 export function subscriptions({ model }: { model: Model }) {
   const listing = model.page._tag === 'List' || model.page._tag === 'Starred'
   return [
-    Router.subscription(Route, model.route, route => Msg.RouteChanged({ route })),
+    Router.subscription(Route, model.route, (route, { action }) =>
+      Msg.RouteChanged({ route, pushed: action === 'push' })),
     // The lists' queries refetch on their interval and when the tab shows again.
     // A window can regain focus with its tab already showing.
     listing && HtmlSubscription.onWindow('focus', Msg.Refresh()),

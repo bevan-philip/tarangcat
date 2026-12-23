@@ -230,10 +230,10 @@ function postRow(h: Html.H<Msg>, m: Model, post: Post, time: number, now: number
   )
 }
 
-function feedRow(h: Html.H<Msg>, m: Model, list: ListPage, bulk: ListPage['bulk'], feed: FeedRow, now: number) {
+function feedRow(h: Html.H<Msg>, m: Model, bulk: ListPage['bulk'], feed: FeedRow, now: number) {
   const { posts, time } = feed
   const age = minutesAgo(time, now)
-  const expanded = list.expanded[feed.id] ?? (m.settings['mode-expand'] === 'all')
+  const expanded = m.expanded[feed.id] ?? (m.settings['mode-expand'] === 'all')
   const link = { href: feed.url, rel: 'external' }
   const id = `follow-${feed.id}`
   return h.li.key(id).class(ageClass(age), !!bulk && 'feed-selectable', bulk?.selected[feed.id] && 'feed-selected').children(
@@ -281,7 +281,7 @@ export function feedList(
       bulkFeeds(h, m, bulk, frequency, feeds, categories)
     ),
     refreshAlert(h, result),
-    feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => feedRow(h, m, list, bulk, feed, now)))
+    feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => feedRow(h, m, bulk, feed, now)))
       : bulk ? h.p('No feeds at this frequency.') : result._tag === 'Success' && intro(h, m, all)
   )
 }

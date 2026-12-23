@@ -90,10 +90,12 @@ export function reader(h: Html.H<Msg>, m: Model, { id, back: from, confirmed }: 
   const theme = m.settings['mode-theme'] ?? 'auto'
   return h.main.key(`reader-${id}`).class('reader-shell', `reader-font-${font}`, `reader-size-${size}`)
     .attr('data-loaded', post ? id : '')
-    .on('keydown', ({ key, editable }) => key === 'Escape' && !editable ? Msg.Navigate({ route: back }) : undefined)
+    .on('keydown', ({ key, editable }) => key === 'Escape' && !editable ? Msg.LeaveReader({ back }) : undefined)
     .children(
       h.nav.class('reader-toolbar').attr('aria-label', 'Reader navigation').children(
-        h.a.attr('href', Route.print(back)).children(back._tag === 'Starred' ? '← Back to starred articles' : '← Back to feeds'),
+        // Modified clicks keep the link's own behavior, such as opening a tab.
+        h.a.attr('href', Route.print(back)).on('click', ({ ctrl, meta, shift, alt }) =>
+          ctrl || meta || shift || alt ? undefined : Msg.LeaveReader({ back }), { preventDefault: true }).children(back._tag === 'Starred' ? '← Back to starred articles' : '← Back to feeds'),
         h.div.class('reader-controls').attr('aria-label', 'Reading preferences').children(
           preference(h, 'Font', 'Reader font', fonts, font, value => ({ 'reader-font': value })),
           preference(h, 'Size', 'Reader text size', sizes, size, value => ({ 'reader-size': value })),

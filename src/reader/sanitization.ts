@@ -20,7 +20,7 @@ export function articleFragment(html: string, base: string) {
       'strong', 'b', 'em', 'i', 's', 'del', 'ins', 'u', 'small', 'sub', 'sup',
       'blockquote', 'pre', 'code', 'kbd', 'samp', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
       'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'abbr', 'time'],
-    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'id', 'colspan', 'rowspan', 'scope',
+    ALLOWED_ATTR: ['href', 'src', 'width', 'height', 'alt', 'title', 'id', 'colspan', 'rowspan', 'scope',
       'start', 'reversed', 'value', 'datetime', 'lang', 'dir'],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
@@ -60,6 +60,14 @@ export function articleFragment(html: string, base: string) {
         link.rel = 'noopener noreferrer'
       }
     }
+  }
+  // Only an image may set its size, and only as two plain pixel counts. They let the
+  // browser keep its place on the page before it loads.
+  for (const element of fragment.querySelectorAll('[width], [height]')) {
+    const size = [element.getAttribute('width'), element.getAttribute('height')]
+    if (element.localName === 'img' && size.every(value => /^[1-9]\d{0,4}$/.test(value ?? ''))) continue
+    element.removeAttribute('width')
+    element.removeAttribute('height')
   }
   for (const img of fragment.querySelectorAll('img')) {
     const url = safeUrl(img.getAttribute('src') || '', base)

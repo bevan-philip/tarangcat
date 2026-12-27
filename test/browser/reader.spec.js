@@ -522,6 +522,24 @@ test('a save left behind on another form neither covers the new form nor navigat
   expect(new URL(page.url()).pathname).toBe('/add')
 })
 
+test('article images keep their place before they load, and nothing else sets a size', async ({ page }) => {
+  await mockApi(page, () => summary([article(1, { content: `
+    <img alt="sized" src="/a.png" width="1600" height="800">
+    <img alt="partial" src="/b.png" width="300">
+    <img alt="percent" src="/c.png" width="100%" height="50">
+    <img alt="huge" src="/d.png" width="999999" height="10">
+    <table width="5000" height="9"><tbody><tr><td width="5000">Cell</td></tr></tbody></table><hr width="7">` })]))
+  await page.route('https://example.test/*.png', () => {})
+  await openReader(page)
+  const sized = page.getByAltText('sized')
+  await expect(sized).toHaveAttribute('width', '1600')
+  await expect(page.locator('.reader-content').locator('[width], [height]')).toHaveCount(1)
+  // Scaled to the column, in proportion.
+  const box = await sized.boundingBox()
+  expect(box.width).toBeLessThan(1000)
+  expect(box.width / box.height).toBeCloseTo(2, 1)
+})
+
 test('large and distant images load only once needed', async ({ page }) => {
   const images = []
   page.on('request', request => { if (request.resourceType() === 'image') images.push(new URL(request.url()).pathname) })

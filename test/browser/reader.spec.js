@@ -489,3 +489,33 @@ test('a save left behind on another form neither covers the new form nor navigat
   await expect(page.getByText('Finishing an earlier save…')).toHaveCount(0)
   expect(new URL(page.url()).pathname).toBe('/add')
 })
+
+test('large and distant images load only once needed', async ({ page }) => {
+  const images = []
+  page.on('request', request => { if (request.resourceType() === 'image') images.push(new URL(request.url()).pathname) })
+  await mockApi(page, () => {
+    const { categories, feeds: [feed] } = summary([article(1)])
+    return { categories, feeds: Array.from({ length: 200 }, (_, index) =>
+      ({ ...feed, pk: index + 1, name: `Feed ${index + 1}`, url: `https://example.test/${index + 1}`, display_url: `https://site-${index + 1}.example.test/` })) }
+  })
+  await page.goto('/tag/Outdoors?importance=1')
+  await expect(page.locator('#follows > ol > li')).toHaveCount(200)
+  // Playwright does not report requests for a favicon.ico. None of these exist, so
+  // each one requested turns into the globe.
+  const requested = page.locator('img.favicon[src*="globe"]')
+  await expect.poll(() => requested.count()).toBeGreaterThan(0)
+  await page.waitForTimeout(500)
+  expect(await requested.count()).toBeLessThan(100)
+  await page.locator('#follows > ol > li').last().scrollIntoViewIfNeeded()
+  await expect(page.locator('img.favicon').last()).toHaveAttribute('src', /globe/)
+
+  await followRoute(page, '/add')
+  await expect(page.locator('#working')).toBeHidden()
+  await page.waitForLoadState('networkidle')
+  expect(images.filter(path => path.includes('working'))).toEqual([])
+  await page.route('**/tarang/v1/category/*', () => {})
+  await page.getByLabel('URL', { exact: true }).fill('https://example.test')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.locator('#working')).toBeVisible()
+  await expect.poll(() => images.filter(path => path.includes('working')).length).toBe(1)
+})

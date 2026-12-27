@@ -206,6 +206,7 @@ function importanceTabs(h: Html.H<Msg>, tag: string, frequency: Importance, avai
   )))
 }
 
+// Shown with loading set before src, as the browser starts the request on src.
 function favicon(url: string) {
   try { return new URL('/favicon.ico', url).href } catch { return svg.globe }
 }
@@ -274,7 +275,8 @@ function feedRow(
     selected !== null && feedSelection(h, feed, selected, bulkBusy),
     h.a.attr('name', id),
     h.h3(
-      h.a.attrs(link).children(h.img.class('favicon').attrs({ src: favicon(feed.url), width: '20', height: '20' })),
+      h.a.attrs(link).children(h.img.class('favicon')
+        .attrs({ loading: 'lazy', src: favicon(feed.url), width: '20', height: '20' })),
       h.a.class('url').attrs(link).children(feed.title || feed.url),
       label && h.span.class('latest').children(label),
       h.a.class('edit').attrs({ href: Route.Edit.href({ params: { id: feed.id } }), title: 'edit' }).children(h.img.attr('src', images['270f']))

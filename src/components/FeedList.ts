@@ -58,9 +58,16 @@ export function addLink(m: Model, all: Feeds): string {
     : Route.Add.href()
 }
 
-// Sorts a copy, preserving Fraidycat's reverse input order for equal timestamps.
+// Sorted once for each feed object, which every render until the next read shares.
+const recent = new WeakMap<Follow, readonly Post[]>()
 function recentPosts(feed: Follow): readonly Post[] {
-  return [...feed.posts].reverse().sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime()).slice(0, 10)
+  let posts = recent.get(feed)
+  if (!posts) {
+    // Sort a copy, preserving Fraidycat's reverse input order for equal timestamps.
+    posts = [...feed.posts].reverse().sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime()).slice(0, 10)
+    recent.set(feed, posts)
+  }
+  return posts
 }
 
 function latestTime(feed: Follow) {
@@ -228,6 +235,7 @@ function collapse(h: Html.H<Msg>, id: FeedId, expanded: boolean) {
 }
 
 type Errors = Model['articleErrors']
+const noErrors: Errors = {}
 
 // A post's age as its class and label, such as 'age-h 5m'.
 function ageOf(post: Post, now: number) {
@@ -247,7 +255,8 @@ function postRow(h: Html.H<Msg>, post: Post, age: string, busy: boolean, errors:
 }
 
 /**
- * One feed, built only from these arguments. ages has each recent post's age, and
+ * One feed, built again only when an argument changes, compared with ===. It must
+ * read nothing else, h.isRunning included, or it shows stale state. ages has each recent post's age, and
  * writing the IDs of those with a write pending. selected is null outside bulk mode.
  */
 function feedRow(
@@ -280,13 +289,16 @@ function feedRow(
   )
 }
 
+// The ages are text, so that a refresh rebuilds only the rows whose labels moved on.
 function rowFor(h: Html.H<Msg>, m: Model, bulk: ListPage['bulk'], feed: Follow, now: number) {
   const posts = recentPosts(feed)
   const ages = posts.map(post => ageOf(post, now)).join()
   const expanded = m.expanded[feed.id] ?? (m.settings['mode-expand'] === 'all')
-  const writing = posts.filter(post => h.isRunning(WriteArticle, { id: post.id })).map(post => post.id).join(' ')
+  const writing = !h.isRunning(WriteArticle) ? ''
+    : posts.filter(post => h.isRunning(WriteArticle, { id: post.id })).map(post => post.id).join(' ')
+  const errors = posts.some(post => m.articleErrors[post.id]) ? m.articleErrors : noErrors
   const selected = bulk && !!bulk.selected[feed.id]
-  return feedRow(h, feed, ages, expanded, writing, m.articleErrors, selected, !!bulk && m.bulkBusy)
+  return h.lazy(feedRow, feed, ages, expanded, writing, errors, selected, !!bulk && m.bulkBusy)
 }
 
 function intro(h: Html.H<Msg>, m: Model, all: Feeds) {

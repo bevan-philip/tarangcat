@@ -5,11 +5,11 @@ import * as Router from 'effect/ui/Router'
 import * as Story from 'effect/ui/testing/Story'
 import { compile } from './compile.mjs'
 
-let App, Msg, Route, commands, ApiError
+let App, Msg, Route, commands, ApiError, keepUnchanged
 let remove
 
 before(async () => {
-  const compiled = await compile('App.ts', 'app/model.ts', 'app/routes.ts', 'app/commands.ts', 'data/tarang.ts')
+  const compiled = await compile('App.ts', 'app/model.ts', 'app/routes.ts', 'app/commands.ts', 'data/tarang.ts', 'app/queries.ts')
   remove = compiled.remove
   const { modules } = compiled
   ;({ App } = modules.App)
@@ -17,6 +17,7 @@ before(async () => {
   ;({ Route } = modules.routes)
   ;({ ApiError } = modules.tarang)
   commands = modules.commands
+  ;({ keepUnchanged } = modules.queries)
 })
 
 after(() => remove?.())
@@ -161,4 +162,14 @@ test('leaving the reader goes back once to the list that opened it, or follows t
   const direct = start(view).keepPending('article')
   direct.send(Msg.LeaveReader({ back })).keepPending(Router.Push)
   assert.deepEqual(names(direct).filter(name => name.includes('Router')), ['effect/ui/Router/Push'])
+})
+
+test('a reread keeps the object of each unchanged feed, and drops removed ones', () => {
+  const post = title => ({ id: '9', isRead: false, isStarred: false, title, excerpt: '', url: '', publishedAt: new Date(1000) })
+  const before = summary(feed('1', { posts: [post('Same')] }), feed('2', { posts: [post('Old')] }), feed('3')).all
+  const after = summary(feed('1', { posts: [post('Same')] }), feed('2', { posts: [post('New')] }), feed('4')).all
+  const kept = keepUnchanged(before, after)
+  assert.deepEqual(kept, after)
+  assert.equal(kept[1], before[1])
+  assert.equal(kept[2], after[2])
 })

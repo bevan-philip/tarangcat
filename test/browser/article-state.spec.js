@@ -259,6 +259,21 @@ test('the list rereads every minute while shown and when the tab shows again', a
   await expect.poll(() => count.summaries).toBe(3)
 })
 
+test('a reread keeps the rows of unchanged feeds and moves their ages on', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.clock.install()
+  api.posts[0].published_at = Math.floor(Date.now() / 1000) - 300
+  await page.goto('/')
+  const age = page.locator('#follows .ago').first()
+  await expect(age).toHaveText('5m')
+  await page.clock.runFor(10 * 60_000)
+  await expect(age).toHaveText('15m')
+  await expect(page.locator('#follows .latest').first()).toHaveText('15m')
+  api.posts[0].title = 'Renamed'
+  await page.clock.runFor(60_000)
+  await expect(page.getByRole('link', { name: 'Renamed', exact: true })).toBeVisible()
+})
+
 test('a star shows at once and holds off rereading the list until Tarang confirms it', async ({ page }) => {
   const api = await mockApi(page)
   /** @type {(value?: unknown) => void} */

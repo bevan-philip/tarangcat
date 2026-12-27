@@ -42,6 +42,16 @@ export const persistence = QueryPersistence.layerKvs({
 /** When this page loaded. A list read before then was restored from storage. */
 export const sessionStart = Date.now()
 
+const sameFollow = S.toEquivalence(Follow)
+
+/** The feeds just read, keeping the object of each one that has not changed, so that its row is not rebuilt. */
+export function keepUnchanged(before: Feeds, after: Feeds): Feeds {
+  return Object.fromEntries(Object.values(after).map(feed => {
+    const known = before[feed.id]
+    return [feed.id, known && sameFollow(known, feed) ? known : feed]
+  }))
+}
+
 /** Every feed with its previews, and the time they were read, which ages count from. */
 export class Summary extends Query.Service<Summary>()('tarangcat/Summary', {
   success: S.Struct({ all: Feeds, now: S.Number }), error: ApiError, ...refetch
@@ -49,7 +59,9 @@ export class Summary extends Query.Service<Summary>()('tarangcat/Summary', {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
     return () => Effect.gen(function*() {
-      const all = yield* api.fetchSummary()
+      const read = yield* api.fetchSummary()
+      const before = Option.getOrUndefined(AsyncResult.value(yield* Summary.peek({})))
+      const all = before ? keepUnchanged(before.all, read) : read
       return { all, now: yield* Clock.currentTimeMillis }
     })
   }))

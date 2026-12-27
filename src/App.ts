@@ -40,7 +40,7 @@ const view = AppDef.view((h, m) => {
   if (page._tag === 'List' && AsyncResult.isInitial(summary)) {
     return h.div.id('scanner').children(
       h.div.id('logo').children(h.img.attr('src', images.fc)),
-      h.div.id('loading').children(h.img.attrs({ src: webp.catspace, alt: '...' }), h.p('LOADING'))
+      h.div.id('loading').children(h.img.attrs({ src: webp.catspace, alt: '...', width: '420', height: '459' }), h.p('LOADING'))
     )
   }
   return h.div.class(theme).children(h.article(

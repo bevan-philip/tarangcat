@@ -165,6 +165,38 @@ for (const [name, leave] of /** @type {const} */ ([
   })
 }
 
+for (const width of [375, 1280]) {
+  test(`going back to a long list ${width}px wide restores its position past wrapped feed names`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 })
+    await mockApi(page, () => {
+      const { categories, feeds: [feed] } = summary([])
+      return { categories, feeds: Array.from({ length: 80 }, (_, index) => ({ ...feed, pk: index + 1,
+        name: index % 3 ? `Feed ${index + 1}` : `Feed ${index + 1} with a rather long name`,
+        articles: [article(index + 1), article(index + 101)] })) }
+    })
+    await page.goto('/tag/Outdoors?importance=1')
+    const rows = page.locator('#follows > ol > li')
+    await expect(rows).toHaveCount(80)
+    // Posts never laid out must still take up their real height.
+    const posts = rows.last().locator('.extra')
+    const height = () => page.evaluate(() => document.documentElement.scrollHeight)
+    const before = await height()
+    await posts.scrollIntoViewIfNeeded()
+    await expect.poll(() => posts.evaluate(node => node.getBoundingClientRect().height)).toBe(28)
+    expect(await height()).toBe(before)
+
+    const link = page.getByRole('link', { name: 'Article 20', exact: true })
+    await link.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const top = () => link.evaluate(node => Math.round(node.getBoundingClientRect().top))
+    const place = await top()
+    await link.click()
+    await expect(page.getByRole('heading', { name: 'Article 20', exact: true })).toBeFocused()
+    await page.goBack()
+    await expect(link).toBeInViewport()
+    await expect.poll(top).toBe(place)
+  })
+}
+
 test('an article opened directly links to its feed, and a modified click keeps the reader open', async ({ page, context }) => {
   await mockApi(page)
   await openReader(page)

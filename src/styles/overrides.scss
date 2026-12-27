@@ -310,3 +310,12 @@ button.article-star {
     .reader-page { margin-top: 36px; }
   }
 }
+
+// Skip laying out and painting the posts of closed feeds away from the viewport,
+// most of the page. Their height is known, as the vendored sheet fixes it to one
+// line. Headings can wrap, so they are left out: the page keeps its exact height,
+// and going back to it restores the scroll position.
+#follows > ol > li > .extra.trunc:has(> .post) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 1.75rem;
+}

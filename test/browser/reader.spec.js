@@ -69,17 +69,23 @@ test('titleless feed entries use safe, bounded summary or content excerpts', asy
     article(3, { title: '', summary: '<p>' + 'Long excerpt '.repeat(30) + '</p>' }),
     article(4, { title: null, summary: null, content: '' }),
     article(5, { summary: '<p>Do not replace a supplied title.</p>' }),
+    article(6, { title: null, summary: ' Plain  text,\nnot HTML. ' }),
+    article(7, { title: null, summary: `<style>${'p { color: red } '.repeat(400)}</style><p>Text after a long start.</p>` }),
+    article(8, { title: null, summary: `<p>${'Long body. '.repeat(20)}${'&amp;'.repeat(2000)}</p><p>End</p>` }),
   ]))
   await page.goto('/tag/Outdoors?importance=1')
   const links = page.locator('#follows .article-link')
   const link = id => page.locator(`#follows .article-link[href="https://example.test/posts/${id}"]`)
-  await expect(links).toHaveCount(5)
+  await expect(links).toHaveCount(8)
   await expect(link(1)).toHaveText('Summary & formatting Second paragraph.')
   await expect(link(2)).toHaveText('Content-only fallback.')
   expect((await link(3).textContent()).length).toBeLessThanOrEqual(160)
   await expect(link(3)).toContainText('…')
   await expect(link(4)).toHaveText('(untitled)')
   await expect(link(5)).toHaveText('Article 5')
+  await expect(link(6)).toHaveText('Plain text, not HTML.')
+  await expect(link(7)).toHaveText('Text after a long start.')
+  await expect(link(8)).toHaveText(`${'Long body. '.repeat(20).slice(0, 159).trim()}…`)
   await expect(links.locator('strong, script, p')).toHaveCount(0)
   expect(await page.evaluate(() => window['injected'])).toBeUndefined()
   expect(details.sort()).toEqual(['2', '4'])

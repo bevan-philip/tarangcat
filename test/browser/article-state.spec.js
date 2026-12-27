@@ -259,6 +259,55 @@ test('the list rereads every minute while shown and when the tab shows again', a
   await expect.poll(() => count.summaries).toBe(3)
 })
 
+for (const path of ['/', '/starred']) {
+  test(`returning to the tab reads ${path} once, though the window also regains focus`, async ({ page }) => {
+    await mockApi(page)
+    await page.goto(path)
+    await expect(page.locator('.article-link').first()).toBeVisible()
+    const reads = [], aborted = []
+    page.on('request', req => { if (/\/(summary|starred)$/.test(req.url()) && req.resourceType() === 'fetch') reads.push(req) })
+    page.on('requestfailed', req => aborted.push(req.url()))
+    /** @type {(value?: unknown) => void} */
+    let answer
+    const answered = new Promise(resolve => { answer = resolve })
+    await page.route(/\/tarang\/v1\/(summary|starred)$/, async route => {
+      await answered
+      await route.fallback()
+    })
+    for (const state of ['hidden', 'visible']) {
+      await page.evaluate(state => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+        document.dispatchEvent(new Event('visibilitychange'))
+      }, state)
+    }
+    await expect.poll(() => reads.length).toBe(1)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.waitForTimeout(300)
+    answer()
+    await page.waitForTimeout(300)
+    expect(reads).toHaveLength(1)
+    expect(aborted).toEqual([])
+    // Focus alone still rereads the list.
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(() => reads.length).toBe(2)
+  })
+}
+
+test('a reread keeps the rows of unchanged feeds and moves their ages on', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.clock.install()
+  api.posts[0].published_at = Math.floor(Date.now() / 1000) - 300
+  await page.goto('/')
+  const age = page.locator('#follows .ago').first()
+  await expect(age).toHaveText('5m')
+  await page.clock.runFor(10 * 60_000)
+  await expect(age).toHaveText('15m')
+  await expect(page.locator('#follows .latest').first()).toHaveText('15m')
+  api.posts[0].title = 'Renamed'
+  await page.clock.runFor(60_000)
+  await expect(page.getByRole('link', { name: 'Renamed', exact: true })).toBeVisible()
+})
+
 test('a star shows at once and holds off rereading the list until Tarang confirms it', async ({ page }) => {
   const api = await mockApi(page)
   /** @type {(value?: unknown) => void} */

@@ -77,8 +77,9 @@ function fields(h: Html.H<Msg>, m: Model, adding: boolean, editor: Editor, categ
     !adding && h.button('Delete This').attr('type', 'button').class('delete').disabled(m.save !== 'idle')
       .on('click', Msg.DeleteFeed()),
     m.save === 'detached' && h.p('Finishing an earlier save…').class('note').attr('role', 'status'),
+    // Lazy, with loading set before src: the image is large, and only a save shows it.
     h.div.id('working').style({ display: m.save === 'saving' && 'block' }).children(
-      h.div(h.img.attr('src', webp.working), h.p('FOLLOWING'))
+      h.div(h.img.attrs({ loading: 'lazy', src: webp.working }), h.p('FOLLOWING'))
     )
   )
 }

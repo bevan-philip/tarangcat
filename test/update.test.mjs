@@ -5,11 +5,11 @@ import * as Router from 'effect/ui/Router'
 import * as Story from 'effect/ui/testing/Story'
 import { compile } from './compile.mjs'
 
-let App, Msg, Route, commands, ApiError
+let App, Msg, Route, commands, ApiError, keepUnchanged
 let remove
 
 before(async () => {
-  const compiled = await compile('App.ts', 'app/model.ts', 'app/routes.ts', 'app/commands.ts', 'data/tarang.ts')
+  const compiled = await compile('App.ts', 'app/model.ts', 'app/routes.ts', 'app/commands.ts', 'data/tarang.ts', 'app/queries.ts')
   remove = compiled.remove
   const { modules } = compiled
   ;({ App } = modules.App)
@@ -17,6 +17,7 @@ before(async () => {
   ;({ Route } = modules.routes)
   ;({ ApiError } = modules.tarang)
   commands = modules.commands
+  ;({ keepUnchanged } = modules.queries)
 })
 
 after(() => remove?.())
@@ -112,6 +113,19 @@ test('a bulk run changes only selected feeds the panel shows, and keeps the fail
   assert.deepEqual(story.model.page.bulk.selected, { 2: true })
 })
 
+test('selecting a feed keeps the others selected, and changes nothing during a run', () => {
+  const story = start(Route.Home())
+  story.loaded('summary', summary(feed('1'), feed('2')))
+  story.send(Msg.OpenBulk({ category: '🏠', frequency: 0 })).keepPending('categories')
+  story.send(Msg.SelectFeed({ id: '1', selected: true })).send(Msg.SelectFeed({ id: '2', selected: true }))
+  assert.deepEqual(story.model.page.bulk.selected, { 1: true, 2: true })
+  story.send(Msg.SelectFeed({ id: '1', selected: false }))
+  assert.deepEqual(story.model.page.bulk.selected, { 1: false, 2: true })
+  story.send(Msg.ApplyBulk()).keepPending(commands.ApplyBulk)
+  story.send(Msg.SelectFeed({ id: '1', selected: true }))
+  assert.deepEqual(story.model.page.bulk.selected, { 1: false, 2: true })
+})
+
 test('a closed bulk panel stays closed until its run finishes', () => {
   const story = start(Route.Home())
   const open = () => Msg.OpenBulk({ category: '🏠', frequency: 0 })
@@ -148,4 +162,14 @@ test('leaving the reader goes back once to the list that opened it, or follows t
   const direct = start(view).keepPending('article')
   direct.send(Msg.LeaveReader({ back })).keepPending(Router.Push)
   assert.deepEqual(names(direct).filter(name => name.includes('Router')), ['effect/ui/Router/Push'])
+})
+
+test('a reread keeps the object of each unchanged feed, and drops removed ones', () => {
+  const post = title => ({ id: '9', isRead: false, isStarred: false, title, excerpt: '', url: '', publishedAt: new Date(1000) })
+  const before = summary(feed('1', { posts: [post('Same')] }), feed('2', { posts: [post('Old')] }), feed('3')).all
+  const after = summary(feed('1', { posts: [post('Same')] }), feed('2', { posts: [post('New')] }), feed('4')).all
+  const kept = keepUnchanged(before, after)
+  assert.deepEqual(kept, after)
+  assert.equal(kept[1], before[1])
+  assert.equal(kept[2], after[2])
 })

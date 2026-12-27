@@ -97,7 +97,7 @@ export const Msg = UiSchema.TaggedEnum({
     selected: S.optionalKey(Selection), destination: S.optionalKey(S.String),
     operation: S.optionalKey(Operation), importance: S.optionalKey(Importance)
   },
-  ApplyBulk: {}, BulkCancelled: {},
+  SelectFeed: { id: FeedId, selected: S.Boolean }, ApplyBulk: {}, BulkCancelled: {},
   BulkFinished: { failed: S.Array(FeedId), message: S.String }
 })
 export type Msg = typeof Msg.Type

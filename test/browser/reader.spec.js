@@ -69,17 +69,23 @@ test('titleless feed entries use safe, bounded summary or content excerpts', asy
     article(3, { title: '', summary: '<p>' + 'Long excerpt '.repeat(30) + '</p>' }),
     article(4, { title: null, summary: null, content: '' }),
     article(5, { summary: '<p>Do not replace a supplied title.</p>' }),
+    article(6, { title: null, summary: ' Plain  text,\nnot HTML. ' }),
+    article(7, { title: null, summary: `<style>${'p { color: red } '.repeat(400)}</style><p>Text after a long start.</p>` }),
+    article(8, { title: null, summary: `<p>${'Long body. '.repeat(20)}${'&amp;'.repeat(2000)}</p><p>End</p>` }),
   ]))
   await page.goto('/tag/Outdoors?importance=1')
   const links = page.locator('#follows .article-link')
   const link = id => page.locator(`#follows .article-link[href="https://example.test/posts/${id}"]`)
-  await expect(links).toHaveCount(5)
+  await expect(links).toHaveCount(8)
   await expect(link(1)).toHaveText('Summary & formatting Second paragraph.')
   await expect(link(2)).toHaveText('Content-only fallback.')
   expect((await link(3).textContent()).length).toBeLessThanOrEqual(160)
   await expect(link(3)).toContainText('…')
   await expect(link(4)).toHaveText('(untitled)')
   await expect(link(5)).toHaveText('Article 5')
+  await expect(link(6)).toHaveText('Plain text, not HTML.')
+  await expect(link(7)).toHaveText('Text after a long start.')
+  await expect(link(8)).toHaveText(`${'Long body. '.repeat(20).slice(0, 159).trim()}…`)
   await expect(links.locator('strong, script, p')).toHaveCount(0)
   expect(await page.evaluate(() => window['injected'])).toBeUndefined()
   expect(details.sort()).toEqual(['2', '4'])
@@ -156,6 +162,38 @@ for (const [name, leave] of /** @type {const} */ ([
     // It went back rather than adding an entry.
     await page.goForward()
     await expect(page).toHaveURL('/view/10')
+  })
+}
+
+for (const width of [375, 1280]) {
+  test(`going back to a long list ${width}px wide restores its position past wrapped feed names`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 })
+    await mockApi(page, () => {
+      const { categories, feeds: [feed] } = summary([])
+      return { categories, feeds: Array.from({ length: 80 }, (_, index) => ({ ...feed, pk: index + 1,
+        name: index % 3 ? `Feed ${index + 1}` : `Feed ${index + 1} with a rather long name`,
+        articles: [article(index + 1), article(index + 101)] })) }
+    })
+    await page.goto('/tag/Outdoors?importance=1')
+    const rows = page.locator('#follows > ol > li')
+    await expect(rows).toHaveCount(80)
+    // Posts never laid out must still take up their real height.
+    const posts = rows.last().locator('.extra')
+    const height = () => page.evaluate(() => document.documentElement.scrollHeight)
+    const before = await height()
+    await posts.scrollIntoViewIfNeeded()
+    await expect.poll(() => posts.evaluate(node => node.getBoundingClientRect().height)).toBe(28)
+    expect(await height()).toBe(before)
+
+    const link = page.getByRole('link', { name: 'Article 20', exact: true })
+    await link.evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const top = () => link.evaluate(node => Math.round(node.getBoundingClientRect().top))
+    const place = await top()
+    await link.click()
+    await expect(page.getByRole('heading', { name: 'Article 20', exact: true })).toBeFocused()
+    await page.goBack()
+    await expect(link).toBeInViewport()
+    await expect.poll(top).toBe(place)
   })
 }
 
@@ -482,4 +520,52 @@ test('a save left behind on another form neither covers the new form nor navigat
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
   await expect(page.getByText('Finishing an earlier save…')).toHaveCount(0)
   expect(new URL(page.url()).pathname).toBe('/add')
+})
+
+test('article images keep their place before they load, and nothing else sets a size', async ({ page }) => {
+  await mockApi(page, () => summary([article(1, { content: `
+    <img alt="sized" src="/a.png" width="1600" height="800">
+    <img alt="partial" src="/b.png" width="300">
+    <img alt="percent" src="/c.png" width="100%" height="50">
+    <img alt="huge" src="/d.png" width="999999" height="10">
+    <table width="5000" height="9"><tbody><tr><td width="5000">Cell</td></tr></tbody></table><hr width="7">` })]))
+  await page.route('https://example.test/*.png', () => {})
+  await openReader(page)
+  const sized = page.getByAltText('sized')
+  await expect(sized).toHaveAttribute('width', '1600')
+  await expect(page.locator('.reader-content').locator('[width], [height]')).toHaveCount(1)
+  // Scaled to the column, in proportion.
+  const box = await sized.boundingBox()
+  expect(box.width).toBeLessThan(1000)
+  expect(box.width / box.height).toBeCloseTo(2, 1)
+})
+
+test('large and distant images load only once needed', async ({ page }) => {
+  const images = []
+  page.on('request', request => { if (request.resourceType() === 'image') images.push(new URL(request.url()).pathname) })
+  await mockApi(page, () => {
+    const { categories, feeds: [feed] } = summary([article(1)])
+    return { categories, feeds: Array.from({ length: 200 }, (_, index) =>
+      ({ ...feed, pk: index + 1, name: `Feed ${index + 1}`, url: `https://example.test/${index + 1}`, display_url: `https://site-${index + 1}.example.test/` })) }
+  })
+  await page.goto('/tag/Outdoors?importance=1')
+  await expect(page.locator('#follows > ol > li')).toHaveCount(200)
+  // Playwright does not report requests for a favicon.ico. None of these exist, so
+  // each one requested turns into the globe.
+  const requested = page.locator('img.favicon[src*="globe"]')
+  await expect.poll(() => requested.count()).toBeGreaterThan(0)
+  await page.waitForTimeout(500)
+  expect(await requested.count()).toBeLessThan(100)
+  await page.locator('#follows > ol > li').last().scrollIntoViewIfNeeded()
+  await expect(page.locator('img.favicon').last()).toHaveAttribute('src', /globe/)
+
+  await followRoute(page, '/add')
+  await expect(page.locator('#working')).toBeHidden()
+  await page.waitForLoadState('networkidle')
+  expect(images.filter(path => path.includes('working'))).toEqual([])
+  await page.route('**/tarang/v1/category/*', () => {})
+  await page.getByLabel('URL', { exact: true }).fill('https://example.test')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.locator('#working')).toBeVisible()
+  await expect.poll(() => images.filter(path => path.includes('working')).length).toBe(1)
 })

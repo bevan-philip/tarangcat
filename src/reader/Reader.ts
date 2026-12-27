@@ -64,7 +64,7 @@ function loadedArticle(h: Html.H<Msg>, m: Model, title: string, post: FullPost) 
         ),
         openOriginal(h, post)
       ),
-      articleError(h, m, post.id)
+      articleError(h, m.articleErrors, post.id)
     ),
     // By role, as the vendored sheet styles every <article> as its own page.
     h.div.class('reader-content').attr('role', 'article').onMount(articleBody({

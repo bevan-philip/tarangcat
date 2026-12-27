@@ -9,22 +9,24 @@ import { Route } from '../app/routes'
 import { ArticleId, type Post } from '../data/types'
 import { articleLabel, safeUrl } from './sanitization'
 
-export function starButton(h: Html.H<Msg>, post: Post) {
+export function starButton(h: Html.H<Msg>, post: Post, busy = h.isRunning(WriteArticle, { id: post.id })) {
   const action = post.isStarred ? 'Unstar' : 'Star'
   return h.button.class('article-star').attrs({
     type: 'button', title: `${action} article`,
     'aria-label': `${action} ${articleLabel(post)}`,
     'aria-pressed': post.isStarred ? 'true' : 'false'
-  }).disabled(h.isRunning(WriteArticle, { id: post.id }))
+  }).disabled(busy)
     .on('click', Msg.WriteArticle({ id: post.id, write: { _tag: 'SetStar', starred: !post.isStarred } }))
     .children(post.isStarred ? '★' : '☆')
 }
 
-export function articleError(h: Html.H<Msg>, m: Model, id: ArticleId) {
-  const write = m.articleErrors[id]
+export function articleError(
+  h: Html.H<Msg>, errors: Model['articleErrors'], id: ArticleId, busy = h.isRunning(WriteArticle, { id })
+) {
+  const write = errors[id]
   return write && h.span.class('article-error').attr('role', 'alert').children(
     write._tag === 'MarkRead' ? 'Could not mark this article as read.' : 'Could not save this article’s star.', ' ',
-    h.button.attr('type', 'button').disabled(h.isRunning(WriteArticle, { id }))
+    h.button.attr('type', 'button').disabled(busy)
       .on('click', Msg.WriteArticle({ id, write })).children('Try again')
   )
 }
@@ -82,11 +84,11 @@ function sourceLink(h: Html.H<Msg>, post: Post) {
   })
 }
 
-export function articleLink(h: Html.H<Msg>, m: Model, post: Post) {
+export function articleLink(h: Html.H<Msg>, post: Post, shorten: boolean) {
   const label = articleLabel(post)
   return sourceLink(h, post).class('article-link', post.isRead && 'is-read')
     .attrs({ href: safeUrl(post.url) || Route.View.href({ params: { id: post.id } }) })
-    .children(m.page._tag === 'Starred' ? label : listLabel(h, label))
+    .children(shorten ? listLabel(h, label) : label)
 }
 
 export function openOriginal(h: Html.H<Msg>, post: Post) {

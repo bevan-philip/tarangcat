@@ -53,6 +53,22 @@ test('a reload without Tarang keeps the saved list and says how old it is', asyn
   await expect(page.getByRole('alert')).toContainText('Showing the list from')
 })
 
+test('a saved list that cannot be read is dropped, and the list loads from Tarang', async ({ page }) => {
+  await page.route('https://example.test/**', route => route.abort())
+  await page.route('**/tarang/v1/summary', route => route.fulfill({ json: summary('Saved feed') }))
+  await page.goto('/tag/News')
+  await waitForSavedSummary(page)
+  await page.addInitScript(() => {
+    for (const key of Object.keys(localStorage)) {
+      localStorage.setItem(key, localStorage.getItem(key).replace('Saved feed', 'Saved\\feed'))
+    }
+  })
+  await page.unroute('**/tarang/v1/summary')
+  await page.route('**/tarang/v1/summary', route => route.fulfill({ json: summary('Fresh feed') }))
+  await page.reload()
+  await expect(page.locator('a.url')).toHaveText('Fresh feed')
+})
+
 test('a list read in this visit does not claim to be saved while it refreshes', async ({ page }) => {
   await page.route('https://example.test/**', route => route.abort())
   let reads = 0

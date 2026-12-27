@@ -134,7 +134,12 @@ export const update = AppDef.update(($, msg) => {
       const next: Model = { ...m, ...routeState(msg.route, m, msg.pushed) }
       return $.set(next).run(Command.interrupt(LoadEdit), ...loadPage(next))
     }
-    case 'Refresh': return $.run(ReloadLists.make())
+    // Showing the tab again starts a read just before focus asks for one. Leave a
+    // read already under way alone, rather than abort it and start over.
+    case 'Refresh': {
+      const { summary, starred } = $.queries
+      return (m.page._tag === 'Starred' ? starred : summary).waiting ? $ : $.run(ReloadLists.make())
+    }
     case 'ToggleSort': return $.evolve({ page: withList(m.page, list => ({ ...list, sortOpen: !list.sortOpen })) })
     case 'ToggleFeed': {
       const expanded = m.expanded[msg.id] ?? (m.settings['mode-expand'] === 'all')
@@ -218,6 +223,8 @@ export const update = AppDef.update(($, msg) => {
       return m.bulkBusy ? $ : $.evolve({ page: withList(m.page, list =>
         list.bulk ? { ...list, bulk: { ...list.bulk, ...patch, message: '' } } : list) })
     }
+    case 'SelectFeed': return m.bulkBusy ? $ : $.evolve({ page: withList(m.page, list =>
+      list.bulk ? { ...list, bulk: { ...list.bulk, selected: { ...list.bulk.selected, [msg.id]: msg.selected }, message: '' } } : list) })
     case 'ApplyBulk': return feeds ? applyBulk($, feeds) : $
     case 'BulkCancelled': return $.evolve({ bulkBusy: false })
     // ApplyBulk invalidated the summary, which refetches with the changes.

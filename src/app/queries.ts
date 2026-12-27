@@ -5,12 +5,39 @@ import * as Option from 'effect/Option'
 import * as KeyValueStore from 'effect/persistence/KeyValueStore'
 import * as AsyncResult from 'effect/reactivity/AsyncResult'
 import * as S from 'effect/Schema'
+import * as SchemaParser from 'effect/SchemaParser'
+import * as SchemaTransformation from 'effect/SchemaTransformation'
 import * as Query from 'effect/ui/Query'
 import * as QueryPersistence from 'effect/ui/QueryPersistence'
 import { ApiError, Tarang } from '../data/tarang'
 import { ArticleId, FeedId, Follow, FullPost, Importance, type Post, StarredPost } from '../data/types'
 
-export const Feeds = S.Record(FeedId, Follow)
+const isFollow = S.is(Follow)
+const followJson = S.fromJsonString(S.toCodecJson(Follow))
+const encodeFollow = S.encodeSync(followJson)
+const checked = new WeakSet<object>()
+const encoded = new WeakMap<Follow, string>()
+
+// Starring or reading a post makes Effect check the whole summary and encode it twice,
+// to report a patch that is invalid or changed the old value, and saving encodes it
+// again. Feeds are never changed in place, so each is checked and encoded only once.
+const CheckedFollow = S.declare((value: unknown): value is Follow => {
+  if (typeof value !== 'object' || value === null) return false
+  if (checked.has(value)) return true
+  if (!isFollow(value)) return false
+  checked.add(value)
+  return true
+})
+const SavedFollow = S.String.pipe(S.decodeTo(CheckedFollow, SchemaTransformation.transformEffect({
+  decode: (text: string) => SchemaParser.decodeUnknownEffect(followJson)(text),
+  encode: (follow: Follow) => Effect.sync(() => {
+    let text = encoded.get(follow)
+    if (text === undefined) encoded.set(follow, text = encodeFollow(follow))
+    return text
+  })
+})))
+
+export const Feeds = S.Record(FeedId, SavedFollow)
 export type Feeds = typeof Feeds.Type
 
 /** Set at build time (vite.config.mjs) from the sources, so a deploy drops saved lists. */
@@ -42,6 +69,16 @@ export const persistence = QueryPersistence.layerKvs({
 /** When this page loaded. A list read before then was restored from storage. */
 export const sessionStart = Date.now()
 
+const sameFollow = S.toEquivalence(Follow)
+
+/** The feeds just read, keeping the object of each one that has not changed, so that its row is not rebuilt. */
+export function keepUnchanged(before: Feeds, after: Feeds): Feeds {
+  return Object.fromEntries(Object.values(after).map(feed => {
+    const known = before[feed.id]
+    return [feed.id, known && sameFollow(known, feed) ? known : feed]
+  }))
+}
+
 /** Every feed with its previews, and the time they were read, which ages count from. */
 export class Summary extends Query.Service<Summary>()('tarangcat/Summary', {
   success: S.Struct({ all: Feeds, now: S.Number }), error: ApiError, ...refetch
@@ -49,7 +86,9 @@ export class Summary extends Query.Service<Summary>()('tarangcat/Summary', {
   static readonly layer = this.toLayer(Effect.gen(function*() {
     const api = yield* Tarang
     return () => Effect.gen(function*() {
-      const all = yield* api.fetchSummary()
+      const read = yield* api.fetchSummary()
+      const before = Option.getOrUndefined(AsyncResult.value(yield* Summary.peek({})))
+      const all = before ? keepUnchanged(before.all, read) : read
       return { all, now: yield* Clock.currentTimeMillis }
     })
   }))

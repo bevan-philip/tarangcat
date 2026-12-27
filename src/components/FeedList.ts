@@ -4,6 +4,7 @@ import * as Component from 'effect/ui/Component'
 import * as Mount from 'effect/ui/Mount'
 import type * as Html from 'effect/ui/html/Html'
 import { type Categories, Importances, visibleCategories } from '../app/categories'
+import { WriteArticle } from '../app/commands'
 import { type ListPage, Msg, type Model } from '../app/model'
 import type { Feeds, SummaryResult } from '../app/queries'
 import { categoryOf, categoryRoute, isList, Route } from '../app/routes'
@@ -57,12 +58,27 @@ export function addLink(m: Model, all: Feeds): string {
     : Route.Add.href()
 }
 
-type FeedRow = Follow & { readonly time: number }
+// Sorted once for each feed object, which every render until the next read shares.
+const recent = new WeakMap<Follow, readonly Post[]>()
+function recentPosts(feed: Follow): readonly Post[] {
+  let posts = recent.get(feed)
+  if (!posts) {
+    // Sort a copy, preserving Fraidycat's reverse input order for equal timestamps.
+    posts = [...feed.posts].reverse().sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime()).slice(0, 10)
+    recent.set(feed, posts)
+  }
+  return posts
+}
+
+function latestTime(feed: Follow) {
+  return recentPosts(feed)[0]?.publishedAt.getTime() ?? 0
+}
+
 type Summary = { readonly all: Feeds, readonly now: number }
 
 function listData(m: Model, all: Feeds, frequency: Importance) {
   const category = categoryOf(m.route)
-  const feeds: FeedRow[] = []
+  const rows: { readonly feed: Follow, readonly time: number }[] = []
   const frequencies = new Set<Importance>([0])
   const latest = new Map<string, number>()
   for (const feed of Object.values(all)) {
@@ -75,18 +91,16 @@ function listData(m: Model, all: Feeds, frequency: Importance) {
     if (!inCategory(feed, category)) continue
     frequencies.add(feed.importance)
     if (feed.importance !== frequency) continue
-    // Sort a copy, preserving Fraidycat's reverse input order for equal timestamps.
-    const posts = [...feed.posts].reverse().sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime())
-    feeds.push({ ...feed, posts: posts.slice(0, 10), time: posts[0]?.publishedAt.getTime() ?? 0 })
+    rows.push({ feed, time: latestTime(feed) })
   }
   const sort = m.settings['sort-follows']
-  feeds.sort((a, b) => {
-    if (sort === 'title') return (a.title || a.url).localeCompare(b.title || b.url)
+  rows.sort((a, b) => {
+    if (sort === 'title') return (a.feed.title || a.feed.url).localeCompare(b.feed.title || b.feed.url)
     // Tarang has monotonic feed IDs but no subscription timestamp.
-    if (sort === 'createdAt') return Number(b.id) - Number(a.id)
-    return b.time - a.time || Number(b.id) - Number(a.id)
+    if (sort === 'createdAt') return Number(b.feed.id) - Number(a.feed.id)
+    return b.time - a.time || Number(b.feed.id) - Number(a.feed.id)
   })
-  return { feeds, frequencies, latest } as const
+  return { feeds: rows.map(row => row.feed), frequencies, latest } as const
 }
 
 // Scrolling is local to the tab strip. Its observer and press-and-hold timer
@@ -192,6 +206,7 @@ function importanceTabs(h: Html.H<Msg>, tag: string, frequency: Importance, avai
   )))
 }
 
+// Shown with loading set before src, as the browser starts the request on src.
 function favicon(url: string) {
   try { return new URL('/favicon.ico', url).href } catch { return svg.globe }
 }
@@ -220,38 +235,72 @@ function collapse(h: Html.H<Msg>, id: FeedId, expanded: boolean) {
     )
 }
 
-function postRow(h: Html.H<Msg>, m: Model, post: Post, time: number, now: number) {
-  const age = minutesAgo(time, now)
-  return h.li.key(post.id).class(ageClass(age)).children(
-    post.url.startsWith('id:') ? h.span.class('txt').children(articleLabel(post)) : articleLink(h, m, post),
-    h.span.class('ago').children(time ? ageLabel(age) : ''),
-    starButton(h, post),
-    articleError(h, m, post.id)
+type Errors = Model['articleErrors']
+const noErrors: Errors = {}
+
+// A post's age as its class and label, such as 'age-h 5m'.
+function ageOf(post: Post, now: number) {
+  const time = post.publishedAt.getTime()
+  const minutes = minutesAgo(time, now)
+  return `${ageClass(minutes)} ${time ? ageLabel(minutes) : ''}`
+}
+
+function postRow(h: Html.H<Msg>, post: Post, age: string, busy: boolean, errors: Errors) {
+  const [css, label] = age.split(' ')
+  return h.li.key(post.id).class(css).children(
+    post.url.startsWith('id:') ? h.span.class('txt').children(articleLabel(post)) : articleLink(h, post, true),
+    h.span.class('ago').children(label),
+    starButton(h, post, busy),
+    articleError(h, errors, post.id, busy)
   )
 }
 
-function feedRow(h: Html.H<Msg>, m: Model, bulk: ListPage['bulk'], feed: FeedRow, now: number) {
-  const { posts, time } = feed
-  const age = minutesAgo(time, now)
-  const expanded = m.expanded[feed.id] ?? (m.settings['mode-expand'] === 'all')
+/**
+ * One feed, built again only when an argument changes, compared with ===. It must
+ * read nothing else, h.isRunning included, or it shows stale state. ages has each recent post's age, and
+ * writing the IDs of those with a write pending. selected is null outside bulk mode.
+ */
+function feedRow(
+  h: Html.H<Msg>, feed: Follow, ages: string, expanded: boolean, writing: string, errors: Errors,
+  selected: boolean | null, bulkBusy: boolean
+) {
+  const posts = recentPosts(feed)
+  const postAges = ages.split(',')
+  const pending = writing.split(' ')
+  // The feed is as old as its latest post. One without posts counts as the oldest.
+  const [css, label] = posts.length ? postAges[0]!.split(' ') : ['age-M']
   const link = { href: feed.url, rel: 'external' }
   const id = `follow-${feed.id}`
-  return h.li.key(id).class(ageClass(age), !!bulk && 'feed-selectable', bulk?.selected[feed.id] && 'feed-selected').children(
-    bulk && feedSelection(h, m, bulk, feed),
+  return h.li.key(id).class(css, selected !== null && 'feed-selectable', selected && 'feed-selected').children(
+    selected !== null && feedSelection(h, feed, selected, bulkBusy),
     h.a.attr('name', id),
     h.h3(
-      h.a.attrs(link).children(h.img.class('favicon').attrs({ src: favicon(feed.url), width: '20', height: '20' })),
+      h.a.attrs(link).children(h.img.class('favicon')
+        .attrs({ loading: 'lazy', src: favicon(feed.url), width: '20', height: '20' })),
       h.a.class('url').attrs(link).children(feed.title || feed.url),
-      time !== 0 && h.span.class('latest').children(ageLabel(age)),
+      label && h.span.class('latest').children(label),
       h.a.class('edit').attrs({ href: Route.Edit.href({ params: { id: feed.id } }), title: 'edit' }).children(h.img.attr('src', images['270f']))
     ),
     h.div.class('extra', expanded ? 'all' : 'trunc').children(
       posts.length > 0 && h.div.class('post').children(
-        h.ol.class('title').children(posts.map(post => postRow(h, m, post, post.publishedAt.getTime(), now))),
+        h.ol.class('title').children(posts.map((post, index) =>
+          postRow(h, post, postAges[index]!, pending.includes(post.id), errors))),
         collapse(h, feed.id, expanded)
       )
     )
   )
+}
+
+// The ages are text, so that a refresh rebuilds only the rows whose labels moved on.
+function rowFor(h: Html.H<Msg>, m: Model, bulk: ListPage['bulk'], feed: Follow, now: number) {
+  const posts = recentPosts(feed)
+  const ages = posts.map(post => ageOf(post, now)).join()
+  const expanded = m.expanded[feed.id] ?? (m.settings['mode-expand'] === 'all')
+  const writing = !h.isRunning(WriteArticle) ? ''
+    : posts.filter(post => h.isRunning(WriteArticle, { id: post.id })).map(post => post.id).join(' ')
+  const errors = posts.some(post => m.articleErrors[post.id]) ? m.articleErrors : noErrors
+  const selected = bulk && !!bulk.selected[feed.id]
+  return h.lazy(feedRow, feed, ages, expanded, writing, errors, selected, !!bulk && m.bulkBusy)
 }
 
 function intro(h: Html.H<Msg>, m: Model, all: Feeds) {
@@ -281,7 +330,7 @@ export function feedList(
       bulkFeeds(h, m, bulk, frequency, feeds, categories)
     ),
     refreshAlert(h, result),
-    feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => feedRow(h, m, bulk, feed, now)))
+    feeds.length > 0 ? h.ol.onMount(fallbackIcons()).children(feeds.map(feed => rowFor(h, m, bulk, feed, now)))
       : bulk ? h.p('No feeds at this frequency.') : result._tag === 'Success' && intro(h, m, all)
   )
 }

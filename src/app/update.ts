@@ -218,6 +218,8 @@ export const update = AppDef.update(($, msg) => {
       return m.bulkBusy ? $ : $.evolve({ page: withList(m.page, list =>
         list.bulk ? { ...list, bulk: { ...list.bulk, ...patch, message: '' } } : list) })
     }
+    case 'SelectFeed': return m.bulkBusy ? $ : $.evolve({ page: withList(m.page, list =>
+      list.bulk ? { ...list, bulk: { ...list.bulk, selected: { ...list.bulk.selected, [msg.id]: msg.selected }, message: '' } } : list) })
     case 'ApplyBulk': return feeds ? applyBulk($, feeds) : $
     case 'BulkCancelled': return $.evolve({ bulkBusy: false })
     // ApplyBulk invalidated the summary, which refetches with the changes.

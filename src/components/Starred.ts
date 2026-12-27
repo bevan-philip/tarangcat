@@ -18,9 +18,9 @@ export function starred(h: Html.H<Msg>, m: Model, result: StarredResult) {
       : h.ol.class('starred-list').children(posts.map(post => h.li.key(post.id).children(
         starButton(h, post),
         h.div(
-          articleLink(h, m, post),
+          articleLink(h, post, false),
           h.p.class('starred-source').children(post.feedTitle, ' · ', post.publishedAt.toLocaleDateString()),
-          articleError(h, m, post.id)
+          articleError(h, m.articleErrors, post.id)
         )
       )))
   )

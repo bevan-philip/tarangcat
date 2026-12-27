@@ -112,6 +112,19 @@ test('a bulk run changes only selected feeds the panel shows, and keeps the fail
   assert.deepEqual(story.model.page.bulk.selected, { 2: true })
 })
 
+test('selecting a feed keeps the others selected, and changes nothing during a run', () => {
+  const story = start(Route.Home())
+  story.loaded('summary', summary(feed('1'), feed('2')))
+  story.send(Msg.OpenBulk({ category: '🏠', frequency: 0 })).keepPending('categories')
+  story.send(Msg.SelectFeed({ id: '1', selected: true })).send(Msg.SelectFeed({ id: '2', selected: true }))
+  assert.deepEqual(story.model.page.bulk.selected, { 1: true, 2: true })
+  story.send(Msg.SelectFeed({ id: '1', selected: false }))
+  assert.deepEqual(story.model.page.bulk.selected, { 1: false, 2: true })
+  story.send(Msg.ApplyBulk()).keepPending(commands.ApplyBulk)
+  story.send(Msg.SelectFeed({ id: '1', selected: true }))
+  assert.deepEqual(story.model.page.bulk.selected, { 1: false, 2: true })
+})
+
 test('a closed bulk panel stays closed until its run finishes', () => {
   const story = start(Route.Home())
   const open = () => Msg.OpenBulk({ category: '🏠', frequency: 0 })

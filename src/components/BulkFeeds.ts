@@ -5,10 +5,10 @@ import { type Bulk, Msg, type Model } from '../app/model'
 import type { Follow, Importance } from '../data/types'
 
 
-export function feedSelection(h: Html.H<Msg>, m: Model, bulk: Bulk, feed: Follow) {
+export function feedSelection(h: Html.H<Msg>, feed: Follow, selected: boolean, busy: boolean) {
   return h.input.class('feed-selection').attrs({ type: 'checkbox', 'aria-label': `Select ${feed.title || feed.url}` })
-    .checked(!!bulk.selected[feed.id]).disabled(m.bulkBusy)
-    .on('input', ({ checked }) => Msg.ChangeBulk({ selected: { ...bulk.selected, [feed.id]: checked } }))
+    .checked(selected).disabled(busy)
+    .on('input', ({ checked }) => Msg.SelectFeed({ id: feed.id, selected: checked }))
 }
 
 function operationFields(h: Html.H<Msg>, bulk: Bulk, categories: Categories) {
